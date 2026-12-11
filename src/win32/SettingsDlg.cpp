@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <commdlg.h>
+#include <shellapi.h>
 #include <set>
 #include <string>
 #include <algorithm>
@@ -230,6 +231,8 @@ namespace
     ctx->onChange();
   }
 
+  HFONT g_boldFont = nullptr;
+
   // Create the color swatch rows (label + owner-drawn button) in two columns
   void CreateSwatches(HWND dlg)
   {
@@ -263,12 +266,16 @@ namespace
       SetWindowSubclass(b, SwatchProc, 1, 0);
     }
 
-    // A hint in the free row under the second column (greyed like the version text)
+    // A hint in the free row under the second column, in bold (the font is deleted with the dialog)
     RECT hr = { 14 + 141, 285 + (TC_Count - perCol) * 14, 14 + 141 + 128, 285 + (TC_Count - perCol) * 14 + 9 };
     MapDialogRect(dlg, &hr);
-    HWND h = CreateWindowExW(0, L"STATIC", L"Drag to copy colors", WS_CHILD | WS_VISIBLE | WS_DISABLED | SS_LEFT,
+    HWND h = CreateWindowExW(0, L"STATIC", L"Drag to copy colors", WS_CHILD | WS_VISIBLE | SS_LEFT,
                              hr.left, hr.top, hr.right - hr.left, hr.bottom - hr.top, dlg, nullptr, inst, nullptr);
-    SendMessageW(h, WM_SETFONT, (WPARAM)font, FALSE);
+    LOGFONTW lf = {};
+    GetObjectW(font, sizeof(lf), &lf);
+    lf.lfWeight = FW_BOLD;
+    g_boldFont = CreateFontIndirectW(&lf);
+    SendMessageW(h, WM_SETFONT, (WPARAM)(g_boldFont ? g_boldFont : font), FALSE);
   }
 
   // Hover help for the settings controls (always on; "Show button tooltips" is for the calculator keys)
@@ -376,6 +383,18 @@ namespace
       SetWindowLongPtrW(dlg, DWLP_USER, (LONG_PTR)ctx);
       SetWindowTextW(dlg, L"cgCalc " CGCALC_VERSION_W L" Settings");
       SetDlgItemTextW(dlg, IDC_ABOUT, CGCALC_BYLINE_W);
+      {
+        // The web link centered under the byline
+        HWND link = GetDlgItem(dlg, IDC_WEBLINK);
+        RECT r;
+        GetWindowRect(link, &r);
+        MapWindowPoints(nullptr, dlg, (POINT*)&r, 2);
+        SIZE ideal = {};
+        SendMessageW(link, LM_GETIDEALSIZE, r.right - r.left, (LPARAM)&ideal);
+        if (ideal.cx > 0 && ideal.cx < r.right - r.left)
+          SetWindowPos(link, nullptr, r.left + (r.right - r.left - ideal.cx) / 2, r.top, ideal.cx, r.bottom - r.top,
+                       SWP_NOZORDER | SWP_NOACTIVATE);
+      }
       ctx->updating = true;
 
       std::set<std::wstring> fonts;
@@ -464,6 +483,21 @@ namespace
 
       return TRUE;
     }
+
+    case WM_NOTIFY:
+    {
+      const NMHDR* nm = (const NMHDR*)lp;
+      if (nm->idFrom == IDC_WEBLINK && (nm->code == NM_CLICK || nm->code == NM_RETURN))
+      {
+        ShellExecuteW(dlg, L"open", ((const NMLINK*)lp)->item.szUrl, nullptr, nullptr, SW_SHOWNORMAL);
+        return TRUE;
+      }
+      break;
+    }
+
+    case WM_DESTROY:
+      if (g_boldFont) { DeleteObject(g_boldFont); g_boldFont = nullptr; }
+      break;
 
     case WM_COMMAND:
     {

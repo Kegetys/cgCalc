@@ -25,6 +25,7 @@
 #define IDC_STICKY2ND       1019
 #define IDC_ROLLALL         1022
 #define IDC_ABOUT           1023
+#define IDC_WEBLINK         1039
 #define IDC_HOVER           1024
 #define IDC_ROUNDING        1025
 #define IDC_ROUNDING_VAL    1026

@@ -22,3 +22,6 @@ tools/test/out/
 local.properties
 .idea/
 *.iml
+
+# Icon previews (tools/makeicon.ps1 -Preview)
+tools/icon-preview/

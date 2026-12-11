@@ -4,9 +4,10 @@ plugins {
   id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// The version comes from src/version.h (CGCALC_VERSION_NUM), shared with Windows and Linux
-val cgcalcVersion: String = Regex("CGCALC_VERSION_NUM\\s+\"([^\"]+)\"")
-  .find(rootProject.file("../src/version.h").readText())!!.groupValues[1]
+// The version comes from src/version.h (CGCALC_VERSION_MAJOR / MINOR), shared with Windows and Linux
+val versionH = rootProject.file("../src/version.h").readText()
+fun versionPart(name: String) = Regex("CGCALC_VERSION_$name\\s+(\\d+)").find(versionH)!!.groupValues[1]
+val cgcalcVersion = versionPart("MAJOR") + "." + versionPart("MINOR")
 
 android {
   namespace = "com.cgcalc"

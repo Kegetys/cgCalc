@@ -39,6 +39,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -266,8 +268,12 @@ fun SettingsScreen(act: MainActivity) {
           ColorPreview(theme)
 
           Spacer(Modifier.height(24.dp))
-          Text(Native.byline(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+          Text(Native.byline(), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp,
                modifier = Modifier.clickable { act.showHelp() })
+          val uri = LocalUriHandler.current
+          Text("www.kegetys.fi/cgCalc", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp,
+               textDecoration = TextDecoration.Underline,
+               modifier = Modifier.padding(top = 4.dp).clickable { uri.openUri("https://www.kegetys.fi/cgCalc") })
         }
       }
     }

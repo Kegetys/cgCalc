@@ -7,12 +7,13 @@
 #include <pango/pangocairo.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <cwctype>
 
 namespace
 {
-  const float kWidth = 1000, kHeight = 504;   // window size in 96 dpi pixels
+  const float kWidth = 1000, kHeight = 518;   // window size in 96 dpi pixels
   const float kSliderValueW = 46;             // a slider's value text, right of its track
 
   Color Mix(Color a, Color b, float t) { return Color(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t); }
@@ -143,7 +144,8 @@ void SettingsWindow::Build()
   add(Button, 12, 446, 96, 28, I_Defaults, L"Defaults", L"Reset all settings and the theme to defaults.");
   add(Button, 290, 446, 92, 28, I_Ok, L"OK");
   add(Button, 390, 446, 92, 28, I_Cancel, L"Cancel");
-  add(Note, 12, 478, 470, 22, I_None, CGCALC_BYLINE_W);
+  add(Note, 12, 474, 470, 20, I_None, CGCALC_BYLINE_W);
+  add(Link, 12, 494, 470, 20, I_WebLink, L"www.kegetys.fi/cgCalc", L"https://www.kegetys.fi/cgCalc");
 
   // Theme
   add(Group, 494, 10, 494, 482, I_None, L"Theme");
@@ -175,7 +177,13 @@ int SettingsWindow::CtlAt(int x, int y) const
   {
     const Ctl& c = _ctls[i];
     if (c.type == Group || c.type == Label || c.type == Note) continue;
-    const RectF r = R(c);
+    RectF r = R(c);
+    if (c.type == Link)
+    {
+      // Only the text (centered) is the link
+      const float tw = _painter.Width(c.text, Font()), cx = (r.left + r.right) / 2;
+      r = RectF(cx - tw / 2, r.top, cx + tw / 2, r.bottom);
+    }
     if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return (int)i;
   }
 
@@ -636,6 +644,14 @@ bool SettingsWindow::HandleEvent(const XEvent& ev)
 
     if (!inside) { Draw(); break; }
 
+    if (c.type == Link)
+    {
+      // The default browser; the shell returns at once (xdg-open runs in the background)
+      if (std::system("xdg-open 'https://www.kegetys.fi/cgCalc' >/dev/null 2>&1 &") != 0) XBell(_dpy, 0);
+      Draw();
+      break;
+    }
+
     if (c.type == Check)
     {
       SetFlag(c.id, !Flag(c.id));
@@ -699,8 +715,18 @@ void SettingsWindow::DrawCtl(const Ctl& c, int index)
     break;
 
   case Note:
-    p.DrawString(c.text, r, Font(), _colors.dim, c.x < 400 ? TextAlign::Center : TextAlign::Leading);
+    // The byline (left, centered) and the drag hint (bold)
+    p.DrawString(c.text, r, Font(c.x >= 400), _colors.fg, c.x < 400 ? TextAlign::Center : TextAlign::Leading);
     break;
+
+  case Link:
+  {
+    const Color col = hot ? _colors.fg : _colors.hlBg;
+    p.DrawString(c.text, r, Font(), col, TextAlign::Center);
+    const float tw = p.Width(c.text, Font()), cx = (r.left + r.right) / 2, uy = std::floor((r.top + r.bottom) / 2 + S(8));
+    p.FillRect(RectF(cx - tw / 2, uy, cx + tw / 2, uy + std::max(1.0f, std::floor(S(1)))), col);
+    break;
+  }
 
   case Check:
   {

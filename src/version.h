@@ -1,7 +1,14 @@
-// cgCalc - version and author, shown in the UI. Also update VERSIONINFO in cgCalc.rc.
+// cgCalc - version and author, shown in the UI. Also used by cgCalc.rc (VERSIONINFO), CMakeLists.txt (packages),
+// the Android build (versionName) and tools/build-release.ps1, which read the two numbers below.
+// (cgCalc.manifest has its own version.)
 #pragma once
 
-#define CGCALC_VERSION_NUM  "0.9"
+#define CGCALC_VERSION_MAJOR  1
+#define CGCALC_VERSION_MINOR  0
+
+#define CGCALC_STR2(x) #x
+#define CGCALC_STR(x) CGCALC_STR2(x)
+#define CGCALC_VERSION_NUM  CGCALC_STR(CGCALC_VERSION_MAJOR) "." CGCALC_STR(CGCALC_VERSION_MINOR)   // "1.0"
 #define CGCALC_VERSION  "v" CGCALC_VERSION_NUM
 #define CGCALC_AUTHOR   "Keijo 'Kegetys' Ruotsalainen"
 

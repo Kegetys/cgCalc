@@ -45,10 +45,12 @@ endforeach()
 
 # Packages (.deb, and .rpm when rpmbuild is there): cpack --config build/linux/CPackConfig.cmake
 # tools/linux/package.sh builds them on an old distribution in a container, so they install on newer ones too.
-file(STRINGS src/version.h _ver REGEX "define CGCALC_VERSION_NUM ")
-string(REGEX MATCH "\"([0-9.]+)\"" _ "${_ver}")
+file(READ src/version.h _ver)
+string(REGEX MATCH "CGCALC_VERSION_MAJOR +([0-9]+)" _ "${_ver}")
+set(_major ${CMAKE_MATCH_1})
+string(REGEX MATCH "CGCALC_VERSION_MINOR +([0-9]+)" _ "${_ver}")
 set(CPACK_PACKAGE_NAME cgcalc)
-set(CPACK_PACKAGE_VERSION ${CMAKE_MATCH_1})
+set(CPACK_PACKAGE_VERSION ${_major}.${CMAKE_MATCH_1})
 set(CPACK_PACKAGE_CONTACT "Keijo 'Kegetys' Ruotsalainen")
 set(CPACK_PACKAGE_VENDOR "Keijo 'Kegetys' Ruotsalainen")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "RPN calculator for graphics programmers")

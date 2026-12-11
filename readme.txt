@@ -6,7 +6,7 @@ made for 3D graphics programmers. Besides the usual math it does vectors (vec2/3
 emulates the IEEE float formats used on GPUs (f8, f16, bf16, f32, f64) and shows 64-bit integers and float
 bits in int, hex and bin.
 
-Web site:
+Web site: https://www.kegetys.fi/cgCalc
 GitHub:   https://github.com/Kegetys/cgCalc
 
 Prompted by Keijo 'Kegetys' Ruotsalainen.

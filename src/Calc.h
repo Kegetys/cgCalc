@@ -47,6 +47,7 @@ public:
     size_t cursorFromEnd = 0;   // entry characters right of the cursor (0: the cursor is at the end)
     Value lastX;                // X before the last function (LASTx)
     bool hasLastX = false;
+    bool cleared = false;       // made by clearing a non-empty stack (undo history is trimmed at these)
   };
 
   // The calculator's modes (saved with the state)
@@ -181,6 +182,7 @@ private:
   void Checkpoint();          // undo step for a change that can't fail
   bool Begin();               // undo step + commit the entry; false (nothing changed) if the entry is invalid
   void Rollback();            // undo a failed change since Begin(), keeping the redo history
+  void TrimUndoAtClear();     // after a clear: forget the history before the second-to-last earlier clear
   bool CommitEntry();
   size_t QuantizeStack(size_t from = 0);  // items from..top; returns how many changed
   bool Apply(Op op, std::wstring& err);
@@ -190,6 +192,7 @@ private:
   std::wstring ExplainNonFinite(Op op, const Value& x, const Value* y) const;
 
   // Why rounding a value to the float format changed it to inf / NaN / zero; empty if it didn't
+  std::wstring NoChangeNote(const Value& x, const Value* y) const;
   std::wstring QuantizeNote(double raw, double q) const;
   std::wstring _entryNote;     // QuantizeNote of the last committed entry
   bool _entryRounded = false;  // the last committed entry wasn't exact in the float format

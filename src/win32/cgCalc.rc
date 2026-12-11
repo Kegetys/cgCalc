@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include "resource.h"
+#include "../version.h"
 
 LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 
@@ -9,7 +10,7 @@ IDI_APP ICON "cgCalc.ico"
 
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "cgCalc.manifest"
 
-IDD_SETTINGS DIALOGEX 0, 0, 300, 512
+IDD_SETTINGS DIALOGEX 0, 0, 300, 522
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "cgCalc Settings"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -73,12 +74,13 @@ BEGIN
     PUSHBUTTON      "Defaults", IDC_RESET, 7, 479, 56, 14
     DEFPUSHBUTTON   "OK", IDOK, 180, 479, 54, 14
     PUSHBUTTON      "Cancel", IDCANCEL, 239, 479, 54, 14
-    CTEXT           "", IDC_ABOUT, 7, 498, 286, 9, SS_ENDELLIPSIS | WS_DISABLED
+    CTEXT           "", IDC_ABOUT, 7, 498, 286, 9, SS_ENDELLIPSIS
+    CONTROL         "<a href=""https://www.kegetys.fi/cgCalc"">www.kegetys.fi/cgCalc</a>", IDC_WEBLINK, "SysLink", WS_TABSTOP, 7, 508, 286, 9
 END
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,9,0,0
- PRODUCTVERSION 0,9,0,0
+ FILEVERSION CGCALC_VERSION_MAJOR,CGCALC_VERSION_MINOR,0,0
+ PRODUCTVERSION CGCALC_VERSION_MAJOR,CGCALC_VERSION_MINOR,0,0
  FILEOS VOS_NT_WINDOWS32
  FILETYPE VFT_APP
 BEGIN
@@ -87,9 +89,9 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "FileDescription", "cgCalc RPN calculator"
-            VALUE "FileVersion", "0.9.0.0"
+            VALUE "FileVersion", CGCALC_VERSION_NUM ".0.0"
             VALUE "ProductName", "cgCalc"
-            VALUE "ProductVersion", "0.9.0.0"
+            VALUE "ProductVersion", CGCALC_VERSION_NUM ".0.0"
             VALUE "CompanyName", "Keijo 'Kegetys' Ruotsalainen"
             VALUE "LegalCopyright", "Keijo 'Kegetys' Ruotsalainen"
             VALUE "OriginalFilename", "cgCalc.exe"

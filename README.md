@@ -2,23 +2,37 @@
 
 An RPN calculator for graphics programmers, for Windows, Linux and Android.
 
-<img src="docs/screenshot-desktop.png" height="480" alt="cgCalc on Windows, vector page">
+<img src="docs/screenshot-desktop.png" height="360" alt="cgCalc theme, vector page"> <img src="docs/screenshot-windows-dark.png" height="360" alt="Windows theme, dark mode"> <img src="docs/screenshot-voyager12.png" height="360" alt="Voyager 12 theme">
 
-- Vectors: vec2, vec3 and vec4 as single stack items. The vector functions are dot, cross, normalize, length,
-  distance, lerp, reflect, project and angle. Math works per component, and scalars broadcast as in HLSL / GLSL.
-- IEEE float modes: f8 (E4M3), f16, bf16, f32 and f64. Every value is rounded to the format, with round to
-  nearest even and subnormals. Basic operations give the same bits as the hardware. An optional mode rounds
-  every step, as on a GPU.
-- 64-bit integer math, bit operations, and hex / binary views of integers and of float bit patterns.
-- Unlimited stack and undo / redo. Copy and paste use code formats: `0xFF`, `0b101`, `(1, 2, 3)`, `float3(1, 2, 3)`.
-- The layout follows the window shape (portrait, landscape, half, display only). There are over 20 themes and a theme editor.
+- Unlimited RPN stack, unlimited undo / redo, LASTx, and a way to take an old X back from the undo history.
+- Vectors: vec2 / vec3 / vec4 from stack items (scalars or smaller vectors, like float4(v, 1)), split,
+  per-component math with scalar broadcast (HLSL style), dot, cross, length, normalize, distance, lerp,
+  reflect, project, angle, saturate, min, max, floor, frac and .x/.y/.z/.w.
+- IEEE float modes: f8 (E4M3), f16, bf16, f32 and f64. Every value is rounded to the format (round to nearest
+  even, with subnormals), so + - x / and square root give the same bits as the hardware. Overflow, underflow
+  and invalid operations are explained in the status line. Optional GPU-style rounding of every step.
+- Int / hex / bin views of 64-bit two's complement integers, or of the raw bits of a float
+  (bin splits sign | exponent | mantissa). Bit functions: AND, OR, XOR, NOT, shifts, byte swap, popcount,
+  leading zeros, align. Type a bit pattern in hex to see its float value.
+- Editing of the number being typed with a cursor, and digits that roll up / down with a click (or flip bits).
+- Holding a function or operator key keeps its arguments on the stack under the result.
+- Copy and paste of single values, vectors (also "float3(1, 2, 3)") and the whole stack.
+- Full keyboard control; F1 shows the key reference, and every key has a tooltip.
+- Layouts that follow the window shape: portrait, landscape, half and display only.
+- Over 20 themes, a theme editor and theme randomizer (on desktop).
+- Android version also with mouse + keyboard support for DeX / desktop android.
+- Lightweight with no bloated UI libraries.
 
-Web site:  ·  Releases: https://github.com/Kegetys/cgCalc/releases
+Web site: https://www.kegetys.fi/cgCalc
+
+Manual (PDF): https://www.kegetys.fi/cgCalc/cgCalc-manual.pdf
+
+Releases: https://github.com/Kegetys/cgCalc/releases
 
 ## Building
 
-The version is set in `src/version.h` (`CGCALC_VERSION_NUM`). Android reads it from there too. The Windows
-VERSIONINFO in `src/win32/cgCalc.rc` is updated by hand.
+The version is set in `src/version.h` (`CGCALC_VERSION_MAJOR` / `MINOR`). The Windows resources, the Linux packages,
+Android and the release script read it from there; only `src/win32/cgCalc.manifest` has its own copy.
 
 ### Windows
 
@@ -74,7 +88,7 @@ The release APK is signed with the debug key (`app/build/outputs/apk/release/app
 | `android/` | Android: the JNI bridge to the model and the Compose UI. |
 | `tools/test/` | Engine console tests and screenshot tools. |
 | `tools/makeicon.ps1` | Draws the app icon for every platform. |
-| `docs/` | The screenshot in this file. |
+| `docs/` | The screenshots in this file. |
 
 ## Tests
 

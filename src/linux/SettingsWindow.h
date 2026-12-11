@@ -42,13 +42,13 @@ public:
   void Destroy();
 
 private:
-  enum Type { Group, Label, Check, Slider, Spin, Choice, Button, Swatch, SatVal, Hue, Note };
+  enum Type { Group, Label, Check, Slider, Spin, Choice, Button, Swatch, SatVal, Hue, Note, Link };
   enum Id
   {
     I_None, I_DispFont, I_DispSize, I_BtnFont, I_BtnSize, I_Depth, I_DepthWide, I_Prec, I_VecPrec, I_RowScale,
     I_LayLand, I_LayFull, I_LayHalf, I_LayDisp, I_ChangeCue, I_Hover, I_Tooltips, I_ModKey, I_Sticky, I_BF16,
     I_Topmost, I_RollAll, I_InvertRoll, I_RoundSteps, I_Preset, I_Random, I_Effects, I_Rounding, I_SatVal, I_Hue,
-    I_Defaults, I_Ok, I_Cancel, I_Swatch0
+    I_Defaults, I_Ok, I_Cancel, I_WebLink, I_Swatch0
   };
 
   struct Ctl

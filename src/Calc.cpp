@@ -484,12 +484,14 @@ void Calculator::Checkpoint()
 {
   _undo.push_back({ _st, _floatMode, _base });
   _redo.clear();
+  _st.cleared = false;
 }
 
 // An undo step for an operation; the entry is pushed first
 bool Calculator::Begin()
 {
   _undo.push_back({ _st, _floatMode, _base });
+  _st.cleared = false;
   if (CommitEntry()) return true;
 
   Rollback();
@@ -501,6 +503,19 @@ void Calculator::Rollback()
 {
   _st = std::move(_undo.back().st);
   _undo.pop_back();
+}
+
+// The history lasts for the calculations after the last two clears: a clear forgets the steps before the
+// second-to-last earlier one (its empty stack is the oldest state left). Clearing an empty stack doesn't count.
+void Calculator::TrimUndoAtClear()
+{
+  int found = 0;
+  for (size_t i = _undo.size(); i-- > 0;)
+    if (_undo[i].st.cleared && ++found == 2)
+    {
+      _undo.erase(_undo.begin(), _undo.begin() + i);
+      return;
+    }
 }
 
 // (the step is moved from: it is popped right after)
@@ -592,6 +607,7 @@ bool Calculator::Execute(Op op)
   }
 
   _redo.clear();
+  if (op == Op::Clear && hadX) { _st.cleared = true; TrimUndoAtClear(); }
   if (!keepsLastX && hadX) { _st.lastX = x; _st.hasLastX = true; }
   _canKeepArgs = !keepsLastX && _argsTaken > 0 && _argsTaken <= top.size();
   if (_canKeepArgs) { _lastArgs.assign(top.end() - _argsTaken, top.end()); _lastSizeBefore = sizeBefore; }
@@ -605,6 +621,10 @@ bool Calculator::Execute(Op op)
     for (int i = 0; i < r.n && note.empty(); i++)
       note = std::isfinite(r.v[i]) ? QuantizeNote(r.v[i], Quantize(r.v[i])) : ExplainNonFinite(op, x, hadY ? &y : nullptr);
   }
+
+  // Float modes: the result rounded back to an argument (2048 + 1 in f16): the op changed nothing
+  if (FloatOn() && note.empty() && !_st.stack.empty() && !keepsLastX && !bitOp && _argsTaken >= 1)
+    note = NoChangeNote(x, _argsTaken >= 2 && hadY ? &y : nullptr);
 
   if (note.empty() && _intNote) note = _intNote;
 
@@ -875,6 +895,34 @@ namespace
   }
 
   double CosDeg(double d) { return SinDeg(std::fmod(d, 360.0) + 90); }
+}
+
+// The new X rounds back to an argument although the exact result differs (too little precision)
+std::wstring Calculator::NoChangeNote(const Value& xv, const Value* yv) const
+{
+  const Value& r = _st.stack.back();
+  Value q = r;
+  bool rounded = false;
+  for (int i = 0; i < r.n; i++)
+  {
+    if (!std::isfinite(r.v[i])) return L"";
+    q.v[i] = Quantize(r.v[i]);
+    rounded |= q.v[i] != r.v[i];
+  }
+  if (!rounded) return L"";
+
+  auto same = [&](const Value& a) {
+    if (a.n != q.n) return false;
+    for (int i = 0; i < q.n; i++) if (a.v[i] != q.v[i]) return false;
+    return true;
+  };
+  if (!same(xv) && !(yv && same(*yv))) return L"";
+
+  const wchar_t* name = FloatModeName(_floatMode);
+  wchar_t buf[128];
+  if (r.IsScalar()) swprintf(buf, 128, L"no change: %.10g rounds to %.10g in %ls", r.v[0], q.v[0], name);
+  else swprintf(buf, 128, L"no change: the result rounds back to an argument in %ls", name);
+  return buf;
 }
 
 // Status note when rounding to the float format overflowed or underflowed

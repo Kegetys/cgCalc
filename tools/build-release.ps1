@@ -11,8 +11,11 @@ $ErrorActionPreference = "Stop"
 $code = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $root = Split-Path $code
 $out = Join-Path $root "releases\draft"
-$ver = [regex]::Match((Get-Content (Join-Path $code "src\version.h") -Raw), 'CGCALC_VERSION_NUM\s+"([^"]+)"').Groups[1].Value
-if (-not $ver) { throw "no CGCALC_VERSION_NUM in src\version.h" }
+$vh = Get-Content (Join-Path $code "src\version.h") -Raw
+$major = [regex]::Match($vh, 'CGCALC_VERSION_MAJOR\s+(\d+)').Groups[1].Value
+$minor = [regex]::Match($vh, 'CGCALC_VERSION_MINOR\s+(\d+)').Groups[1].Value
+if (-not $major -or -not $minor) { throw "no CGCALC_VERSION_MAJOR / MINOR in src\version.h" }
+$ver = "$major.$minor"
 Write-Host "cgCalc $ver -> $out"
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null

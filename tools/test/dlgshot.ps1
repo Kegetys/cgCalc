@@ -31,7 +31,7 @@ $lp = [IntPtr]((232 -shl 16) -bor 372)
 [W]::PostMessage($h, 0x0201, [IntPtr]1, $lp) | Out-Null
 [W]::PostMessage($h, 0x0202, [IntPtr]0, $lp) | Out-Null
 Start-Sleep -Milliseconds 800
-$d = [W]::FindWindow([NullString]::Value, "cgCalc v0.9 Settings")
+$d = [W]::FindWindow([NullString]::Value, "cgCalc v1.0 Settings")
 Shot $d $out
 Shot $h $outMain
 $p.Kill()

@@ -1215,7 +1215,7 @@ LRESULT MainWindow::OnMessage(UINT msg, WPARAM wp, LPARAM lp)
 // Settings, the window at its saved place, the message loop; saved on exit
 int MainWindow::Run(HINSTANCE hInst, int nCmdShow)
 {
-  INITCOMMONCONTROLSEX icc = { sizeof(icc), ICC_STANDARD_CLASSES | ICC_BAR_CLASSES | ICC_UPDOWN_CLASS };
+  INITCOMMONCONTROLSEX icc = { sizeof(icc), ICC_STANDARD_CLASSES | ICC_BAR_CLASSES | ICC_UPDOWN_CLASS | ICC_LINK_CLASS };
   InitCommonControlsEx(&icc);
 
   if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &_d2d)) ||

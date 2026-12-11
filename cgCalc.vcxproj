@@ -53,8 +53,8 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <AdditionalDependencies>d2d1.lib;d3d11.lib;dxgi.lib;dwrite.lib;dwmapi.lib;comctl32.lib;comdlg32.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <!-- Loaded only when the color picker opens (it brings shell32 along) -->
-      <DelayLoadDLLs>comdlg32.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+      <!-- Loaded only when the color picker opens (it brings shell32 along) or the web link is clicked -->
+      <DelayLoadDLLs>comdlg32.dll;shell32.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
