@@ -1,0 +1,102 @@
+// cgCalc resources
+#include <windows.h>
+#include <commctrl.h>
+#include "resource.h"
+
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+
+IDI_APP ICON "cgCalc.ico"
+
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "cgCalc.manifest"
+
+IDD_SETTINGS DIALOGEX 0, 0, 300, 512
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "cgCalc Settings"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    GROUPBOX        "Display", -1, 7, 4, 286, 143
+    LTEXT           "Display font:", -1, 14, 19, 56, 9
+    COMBOBOX        IDC_DISPFONT, 80, 17, 102, 200, CBS_DROPDOWNLIST | CBS_SORT | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Size:", -1, 188, 19, 20, 9
+    CONTROL         "", IDC_DISPSIZE, TRACKBAR_CLASS, TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 206, 16, 60, 14
+    LTEXT           "100%", IDC_DISPSIZE_VAL, 268, 19, 22, 9
+    LTEXT           "Button font:", -1, 14, 37, 56, 9
+    COMBOBOX        IDC_BTNFONT, 80, 35, 102, 200, CBS_DROPDOWNLIST | CBS_SORT | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Size:", -1, 188, 37, 20, 9
+    CONTROL         "", IDC_BTNSIZE, TRACKBAR_CLASS, TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 206, 34, 60, 14
+    LTEXT           "100%", IDC_BTNSIZE_VAL, 268, 37, 22, 9
+    LTEXT           "Stack lines:", -1, 14, 56, 64, 9
+    EDITTEXT        IDC_DEPTH, 80, 54, 30, 12, ES_NUMBER | WS_TABSTOP
+    CONTROL         "", IDC_DEPTH_SPIN, UPDOWN_CLASS, UDS_AUTOBUDDY | UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_ARROWKEYS, 0, 0, 10, 12
+    LTEXT           "Wide layout lines:", -1, 155, 56, 64, 9
+    EDITTEXT        IDC_DEPTHWIDE, 221, 54, 30, 12, ES_NUMBER | WS_TABSTOP
+    CONTROL         "", IDC_DEPTHWIDE_SPIN, UPDOWN_CLASS, UDS_AUTOBUDDY | UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_ARROWKEYS, 0, 0, 10, 12
+    LTEXT           "Significant digits:", -1, 14, 74, 64, 9
+    EDITTEXT        IDC_PREC, 80, 72, 30, 12, ES_NUMBER | WS_TABSTOP
+    CONTROL         "", IDC_PREC_SPIN, UPDOWN_CLASS, UDS_AUTOBUDDY | UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_ARROWKEYS, 0, 0, 10, 12
+    LTEXT           "Vector digits:", -1, 155, 74, 64, 9
+    EDITTEXT        IDC_VECPREC, 221, 72, 30, 12, ES_NUMBER | WS_TABSTOP
+    CONTROL         "", IDC_VECPREC_SPIN, UPDOWN_CLASS, UDS_AUTOBUDDY | UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_ARROWKEYS, 0, 0, 10, 12
+    LTEXT           "Upper button rows:", -1, 14, 93, 64, 9
+    CONTROL         "", IDC_ROWSCALE, TRACKBAR_CLASS, TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 78, 90, 188, 14
+    LTEXT           "70%", IDC_ROWSCALE_VAL, 268, 93, 22, 9
+    LTEXT           "Auto layout:", -1, 14, 111, 64, 9
+    AUTOCHECKBOX    "Landscape", IDC_LAYOUT_LAND, 80, 110, 50, 10, WS_TABSTOP
+    AUTOCHECKBOX    "Portrait full", IDC_LAYOUT_FULL, 131, 110, 52, 10, WS_TABSTOP
+    AUTOCHECKBOX    "Portrait half", IDC_LAYOUT_HALF, 184, 110, 52, 10, WS_TABSTOP
+    AUTOCHECKBOX    "Display only", IDC_LAYOUT_DISP, 237, 110, 52, 10, WS_TABSTOP
+    AUTOCHECKBOX    "Change cue", IDC_CHANGECUE, 14, 128, 90, 10, WS_TABSTOP
+    AUTOCHECKBOX    "Hover effects", IDC_HOVER, 110, 128, 90, 10, WS_TABSTOP
+    AUTOCHECKBOX    "Show button tooltips", IDC_TOOLTIPS, 206, 128, 84, 10, WS_TABSTOP
+
+    GROUPBOX        "Behavior", -1, 7, 151, 286, 77
+    LTEXT           "Hold key for 2nd:", -1, 14, 166, 64, 9
+    COMBOBOX        IDC_MODKEY, 80, 164, 52, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX    "2nd stays on", IDC_STICKY2ND, 14, 183, 90, 10, WS_TABSTOP
+    AUTOCHECKBOX    "Show bf16 button", IDC_SHOWBF16, 110, 183, 90, 10, WS_TABSTOP
+    AUTOCHECKBOX    "Always on top", IDC_TOPMOST, 206, 183, 84, 10, WS_TABSTOP
+    AUTOCHECKBOX    "Roll whole stack", IDC_ROLLALL, 14, 198, 90, 10, WS_TABSTOP
+    AUTOCHECKBOX    "Invert rolling", IDC_INVERTROLL, 110, 198, 90, 10, WS_TABSTOP
+    AUTOCHECKBOX    "Round every step in float modes (GPU style)", IDC_ROUNDSTEPS, 14, 213, 190, 10, WS_TABSTOP
+
+    GROUPBOX        "Theme", -1, 7, 232, 286, 240
+    LTEXT           "Preset:", -1, 14, 247, 56, 9
+    COMBOBOX        IDC_PRESET, 80, 245, 102, 200, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON      "Randomize", IDC_RANDOMTHEME, 188, 244, 56, 14
+    LTEXT           "Effects:", -1, 14, 266, 34, 9
+    CONTROL         "", IDC_EFFECTS, TRACKBAR_CLASS, TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 46, 263, 74, 14
+    LTEXT           "60%", IDC_EFFECTS_VAL, 122, 266, 22, 9
+    LTEXT           "Rounding:", -1, 155, 266, 36, 9
+    CONTROL         "", IDC_ROUNDING, TRACKBAR_CLASS, TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, 189, 263, 74, 14
+    LTEXT           "100%", IDC_ROUNDING_VAL, 265, 266, 22, 9
+
+    PUSHBUTTON      "Defaults", IDC_RESET, 7, 479, 56, 14
+    DEFPUSHBUTTON   "OK", IDOK, 180, 479, 54, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 239, 479, 54, 14
+    CTEXT           "", IDC_ABOUT, 7, 498, 286, 9, SS_ENDELLIPSIS | WS_DISABLED
+END
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 0,9,0,0
+ PRODUCTVERSION 0,9,0,0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "FileDescription", "cgCalc RPN calculator"
+            VALUE "FileVersion", "0.9.0.0"
+            VALUE "ProductName", "cgCalc"
+            VALUE "ProductVersion", "0.9.0.0"
+            VALUE "CompanyName", "Keijo 'Kegetys' Ruotsalainen"
+            VALUE "LegalCopyright", "Keijo 'Kegetys' Ruotsalainen"
+            VALUE "OriginalFilename", "cgCalc.exe"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

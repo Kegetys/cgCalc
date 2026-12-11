@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=cgCalc
+GenericName=Calculator
+Comment=RPN calculator for graphics programmers: vectors, IEEE float modes, int / hex / bin
+Exec=cgCalc
+Icon=cgcalc
+Terminal=false
+Categories=Utility;Calculator;Development;
+Keywords=calculator;rpn;vector;float;hex;
+StartupNotify=false
+StartupWMClass=cgCalc
