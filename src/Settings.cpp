@@ -64,9 +64,9 @@ const wchar_t* const kThemeColorKeys[TC_Count] =
   HX(0xA3EDDE), HX(0x55626C), HX(0xEAEAEA), HX(0x636C76)
 static ThemePreset kPresets[] =
 {
-  { L"cgCalc", { { CGCALC_COLORS(0x9EB1AC, 0x060909, 0x273232, 0x6F7882, 0xBD0404) }, 45, 73 } },
+  { L"cgCalc", { { CGCALC_COLORS(0x9EB1AC, 0x060909, 0x273232, 0x6F7882, 0xBD0404) }, 45, 73, false, false, false } },
   // (display colors from the system accent color; these are the ones for a gray accent)
-  { L"cgCalc VFD", { { CGCALC_COLORS(0x181F1E, 0x10E9BD, 0x0EC09C, 0x181F1E, 0xFF5717) }, 45, 73, false, true } },
+  { L"cgCalc VFD", { { CGCALC_COLORS(0x131A18, 0x10E9BD, 0x0DB795, 0x131A18, 0xFF5717) }, 45, 73, false, true, false } },
   { L"Graphite", { {
     MakeRgb(44, 45, 48),
     MakeRgb(74, 77, 82),   MakeRgb(240, 240, 240),
@@ -86,7 +86,7 @@ static ThemePreset kPresets[] =
     MakeRgb(210, 70, 70),  MakeRgb(255, 255, 255),
     MakeRgb(60, 64, 72),   MakeRgb(255, 255, 255),
     MakeRgb(242, 244, 238), MakeRgb(20, 20, 20), MakeRgb(120, 124, 130),
-    MakeRgb(220, 90, 30), MakeRgb(160, 180, 214), MakeRgb(242, 244, 238), MakeRgb(214, 216, 220), MakeRgb(210, 70, 70) }, 10, 20 } },
+    MakeRgb(220, 90, 30), MakeRgb(160, 180, 214), MakeRgb(242, 244, 238), MakeRgb(214, 216, 220), MakeRgb(210, 70, 70) }, 10, 20, false, false, false } },
   { L"Value", { {
     HX(0xA0A0A0),
     HX(0x323232), HX(0xDCDCDC),
@@ -128,7 +128,7 @@ static ThemePreset kPresets[] =
     MakeRgb(236, 226, 45), MakeRgb(4, 3, 2),
     MakeRgb(28, 180, 253), MakeRgb(30, 20, 10),
     MakeRgb(9, 34, 10),    MakeRgb(53, 255, 43), MakeRgb(51, 204, 47),
-    MakeRgb(28, 180, 253), MakeRgb(35, 35, 35), MakeRgb(9, 34, 10), MakeRgb(0, 0, 0), MakeRgb(236, 226, 45) }, 100, 150 } },
+    MakeRgb(28, 180, 253), MakeRgb(35, 35, 35), MakeRgb(9, 34, 10), MakeRgb(0, 0, 0), MakeRgb(236, 226, 45) }, 100, 150, false, false, false } },
   { L"Midnight", { {
     MakeRgb(18, 22, 32),
     MakeRgb(36, 44, 62),   MakeRgb(200, 214, 240),
@@ -193,7 +193,7 @@ static ThemePreset kPresets[] =
     HX(0xC89C4D), HX(0x1E140A),
     HX(0x22080A), HX(0xFF352B), HX(0xCB3730),
     HX(0xFF3338), HX(0x000000), HX(0x22080A), HX(0xD6C087), HX(0xC89C4D),
-    HX(0xB5C6CE), HX(0x282624), HX(0xF9F5EC), HX(0xB5C6CE) }, 42, 81 } },
+    HX(0xB5C6CE), HX(0x282624), HX(0xF9F5EC), HX(0xB5C6CE) }, 42, 81, false, false, false } },
   { L"Cinema", { {
     HX(0x1B1D19),
     HX(0x272629), HX(0xF1EFF1),
@@ -215,7 +215,7 @@ static ThemePreset kPresets[] =
     HX(0x2BB0EB), HX(0x070B0C),
     HX(0x081C10), HX(0x51B8EA), HX(0x217695),
     HX(0x090E0B), HX(0xAAD2DC), HX(0x081C10), HX(0xE0E9E4), HX(0xB15727),
-    HX(0x171B19), HX(0x2BB0EB), HX(0xE8ECEE), HX(0xC7D3CB) }, 51, 88 } },
+    HX(0x171B19), HX(0x2BB0EB), HX(0xE8ECEE), HX(0xC7D3CB) }, 51, 88, false, false, false } },
   { L"Concrete", { {
     MakeRgb(74, 74, 74),
     MakeRgb(89, 89, 89),   MakeRgb(236, 226, 200),
@@ -245,7 +245,7 @@ static ThemePreset kPresets[] =
     HX(0xFFFFFF), HX(0x201C17),
     HX(0xFFFFFF), HX(0x284E73),
     HX(0x8E9DAE), HX(0xFFFFFF),
-    HX(0xFFFFFF), HX(0x182225), HX(0x182225),
+    HX(0xFFFFFF), HX(0x182025), HX(0x3E5262),
     HX(0x968D54), HX(0xFFFFFF), HX(0xFFFFFF), HX(0xFFFFFF), HX(0xE84B00),
     HX(0x457092), HX(0xFFFFFF), HX(0x201C17), HX(0xD2DBDF) }, 19, 70 } },
   { L"Saturn", { {
@@ -256,9 +256,9 @@ static ThemePreset kPresets[] =
     HX(0x35CAA2), HX(0x1E140A),
     HX(0xCA60AA), HX(0x000000),
     HX(0xFFFFFF), HX(0x1E140A),
-    HX(0x7EAD92), HX(0x003264), HX(0x1B2047),
+    HX(0x7EAD92), HX(0x003D51), HX(0x00505B),
     HX(0xFF9632), HX(0x1B1B23), HX(0x7D7E88), HX(0x54555A), HX(0xB0EADA),
-    HX(0xFFFFFF), HX(0x17171C), HX(0xFFFFFF), HX(0x191919) }, 73, 111 } },
+    HX(0xFFFFFF), HX(0x17171C), HX(0xFFFFFF), HX(0x191919) }, 73, 111, false, false, false } },
   // Voyager style (HP-12C / HP-15C): black keys, blue / orange shift colors, gray LCD
   { L"Voyager 12", { {
     MakeRgb(70, 70, 70),
@@ -268,7 +268,7 @@ static ThemePreset kPresets[] =
     MakeRgb(55, 160, 200), MakeRgb(30, 20, 10),
     MakeRgb(218, 104, 20), MakeRgb(0, 0, 0),
     MakeRgb(241, 222, 163), MakeRgb(30, 20, 10),
-    MakeRgb(148, 145, 133), MakeRgb(0, 0, 0), MakeRgb(0, 0, 0),
+    MakeRgb(148, 145, 133), MakeRgb(0, 0, 0), HX(0x2A2A2A),
     MakeRgb(255, 150, 50), MakeRgb(29, 26, 24), MakeRgb(248, 231, 177), MakeRgb(150, 140, 105), MakeRgb(255, 175, 96),
     MakeRgb(236, 226, 200), MakeRgb(0, 0, 0), MakeRgb(236, 226, 200), HX(0x5A91A5) }, 69 } },
   { L"Voyager 15", { {
@@ -279,7 +279,7 @@ static ThemePreset kPresets[] =
     MakeRgb(65, 171, 211), MakeRgb(30, 20, 10),
     MakeRgb(218, 104, 20), MakeRgb(0, 0, 0),
     MakeRgb(201, 201, 201), MakeRgb(30, 20, 10),
-    MakeRgb(140, 140, 140), MakeRgb(0, 0, 0), MakeRgb(0, 0, 0),
+    MakeRgb(140, 140, 140), MakeRgb(0, 0, 0), HX(0x2A2A2A),
     MakeRgb(255, 150, 50), MakeRgb(20, 20, 20), MakeRgb(205, 205, 205), MakeRgb(164, 164, 164), MakeRgb(255, 165, 74) }, 89 } },
 };
 
@@ -378,6 +378,7 @@ namespace
     c[TC_TopBackground] = c[TC_Background];
     c[TC_AccentLine] = c[TC_Background];     // off
     c[TC_DisplayWarning] = c[TC_Danger];
+    t.titleBarColor = false;    // the Windows title bar as it is
     DeriveNewColors(t);
     return t;
   }
@@ -507,7 +508,8 @@ namespace
   bool SameTheme(const Theme& a, const Theme& b)
   {
     return !std::memcmp(a.c, b.c, sizeof(a.c)) && a.effects == b.effects && a.rounding == b.rounding &&
-           a.plainDangerKeys == b.plainDangerKeys && a.accentDisplay == b.accentDisplay;
+           a.plainDangerKeys == b.plainDangerKeys && a.accentDisplay == b.accentDisplay &&
+           a.titleBarColor == b.titleBarColor;
   }
 }
 
@@ -824,6 +826,10 @@ namespace
   }
 
   // An ini value as an int, clamped; def if missing
+  int GetInt(const IniMap& m, const wchar_t* key, int def, int lo, int hi);
+
+  // A theme's keys in section 'sec' (effects, rounding, colors) over 't'; false if it has none of them
+  bool ReadTheme(const IniMap& m, const std::wstring& sec, Theme& t);
   int GetInt(const IniMap& m, const wchar_t* key, int def, int lo, int hi)
   {
     auto it = m.find(key);
@@ -883,6 +889,7 @@ void LoadSettingsText(const std::wstring& text, Settings& s, Calculator& calc)
   s.stackDepthWide = GetInt(m, L"Settings.StackDepthWide", s.stackDepthWide, 3, 16);
   s.precision = GetInt(m, L"Settings.Precision", s.precision, 3, 17);
   s.vecPrecision = GetInt(m, L"Settings.VecPrecision", s.vecPrecision, 3, 17);
+  s.memoryGap = GetInt(m, L"Settings.MemoryGap", s.memoryGap, 0, 99);
   s.topmost = GetInt(m, L"Settings.Topmost", s.topmost, 0, 1) != 0;
   s.vecPage = GetInt(m, L"Settings.VectorPage", s.vecPage, 0, 1) != 0;
   s.showTooltips = GetInt(m, L"Settings.Tooltips", s.showTooltips, 0, 1) != 0;
@@ -909,17 +916,9 @@ void LoadSettingsText(const std::wstring& text, Settings& s, Calculator& calc)
   s.fullWindow.bottom = GetInt(m, L"Settings.FullWindowH", 0, 0, 100000);
 
   s.windowsTheme = GetInt(m, L"Theme.Windows", s.windowsTheme, 0, 1) != 0;
-  s.theme.effects = GetInt(m, L"Theme.Effects", s.theme.effects, 0, 100);
-  s.theme.rounding = GetInt(m, L"Theme.Rounding", s.theme.rounding, 0, 150);
-  s.theme.accentDisplay = GetInt(m, L"Theme.AccentDisplay", s.theme.accentDisplay, 0, 1) != 0;
-  for (int i = 0; i < TC_Count; i++)
-  {
-    auto it = m.find(std::wstring(L"Theme.") + kThemeColorKeys[i]);
-    if (it != m.end()) StrToColor(it->second, s.theme.c[i]);
-    else if (i == TC_TopBackground || i == TC_AccentLine) s.theme.c[i] = s.theme.c[TC_Background];  // older ini files
-    else if (i == TC_DisplayWarning) s.theme.c[i] = s.theme.c[TC_Danger];
-    else if (i >= TC_SecondText) DeriveNewColors(s.theme, i);    // (only i and later: each is read in turn)
-  }
+  ReadTheme(m, L"Theme", s.theme);
+  s.hasCustomTheme = m.count(L"CustomTheme.Background") > 0;
+  if (s.hasCustomTheme) { s.customTheme = s.theme; ReadTheme(m, L"CustomTheme", s.customTheme); }
 
   Calculator::Modes modes;
   modes.degrees = GetInt(m, L"State.Degrees", 1, 0, 1) != 0;
@@ -939,6 +938,83 @@ void LoadSettingsText(const std::wstring& text, Settings& s, Calculator& calc)
   }
 
   calc.SetStack(std::move(stack));
+
+  // Memory: "name value" (the value as in [Stack])
+  count = GetInt(m, L"Memory.Count", 0, 0, 100000);
+  std::vector<Calculator::Variable> vars;
+  for (int i = 0; i < count; i++)
+  {
+    auto it = m.find(L"Memory." + std::to_wstring(i));
+    if (it == m.end()) continue;
+
+    const size_t sp = it->second.find(L' ');
+    Calculator::Variable var;
+    if (sp == std::wstring::npos || sp == 0 || sp > Calculator::kMaxNameLen) continue;
+    var.name = it->second.substr(0, sp);
+    if (Calculator::Deserialize(it->second.substr(sp + 1), var.v)) vars.push_back(var);
+  }
+
+  calc.SetVariables(std::move(vars));
+}
+
+namespace
+{
+  bool ReadTheme(const IniMap& m, const std::wstring& sec, Theme& t)
+  {
+    bool any = false;
+    auto key = [&](const wchar_t* k) { const std::wstring s = sec + L'.' + k; any |= m.count(s) > 0; return s; };
+    t.effects = GetInt(m, key(L"Effects").c_str(), t.effects, 0, 100);
+    t.rounding = GetInt(m, key(L"Rounding").c_str(), t.rounding, 0, 150);
+    t.accentDisplay = GetInt(m, key(L"AccentDisplay").c_str(), t.accentDisplay, 0, 1) != 0;
+    for (int i = 0; i < TC_Count; i++)
+    {
+      auto it = m.find(key(kThemeColorKeys[i]));
+      if (it != m.end()) StrToColor(it->second, t.c[i]);
+      else if (i == TC_TopBackground || i == TC_AccentLine) t.c[i] = t.c[TC_Background];  // older ini files
+      else if (i == TC_DisplayWarning) t.c[i] = t.c[TC_Danger];
+      else if (i >= TC_SecondText) DeriveNewColors(t, i);    // (only i and later: each is read in turn)
+    }
+
+    // Older ini files: as in the preset the theme is, else on unless the display and the top are one color
+    const int titleBar = GetInt(m, key(L"TitleBarColor").c_str(), -1, 0, 1);
+    if (titleBar >= 0) t.titleBarColor = titleBar != 0;
+    else
+    {
+      t.titleBarColor = t.c[TC_DisplayBg] != t.c[TC_TopBackground];
+      int n;
+      const ThemePreset* presets = GetThemePresets(&n);
+      for (int i = 0; i < n; i++)
+        if (!std::memcmp(presets[i].theme.c, t.c, sizeof(t.c)) && presets[i].theme.effects == t.effects && presets[i].theme.rounding == t.rounding)
+          t.titleBarColor = presets[i].theme.titleBarColor;
+    }
+
+    return any;
+  }
+}
+
+int ParseThemeText(const std::wstring& textIn, const Theme& base, Theme& t)
+{
+  // Lines may come indented (copied from a message); with no "[Section]" line they are the theme's keys
+  std::wstring text;
+  bool sections = false;
+  size_t pos = 0;
+  while (pos <= textIn.size())
+  {
+    size_t eol = textIn.find(L'\n', pos);
+    if (eol == std::wstring::npos) eol = textIn.size();
+    std::wstring line = textIn.substr(pos, eol - pos);
+    pos = eol + 1;
+    while (!line.empty() && (line[0] == L' ' || line[0] == L'\t')) line.erase(0, 1);
+    if (!line.empty() && line[0] == L'[') sections = true;
+    text += line + L'\n';
+  }
+
+  if (!sections) text = L"[Theme]\n" + text;
+  const IniMap m = ParseIni(text);
+  if (GetInt(m, L"Theme.Windows", 0, 0, 1)) return 2;
+
+  t = base;
+  return ReadTheme(m, L"Theme", t) ? 1 : 0;
 }
 
 // ... and back to ini text
@@ -957,6 +1033,7 @@ std::wstring SaveSettingsText(const Settings& s, const Calculator& calc)
   ki(L"StackDepthWide", s.stackDepthWide);
   ki(L"Precision", s.precision);
   ki(L"VecPrecision", s.vecPrecision);
+  ki(L"MemoryGap", s.memoryGap);
   ki(L"Topmost", s.topmost);
   ki(L"VectorPage", s.vecPage);
   ki(L"Tooltips", s.showTooltips);
@@ -986,7 +1063,18 @@ std::wstring SaveSettingsText(const Settings& s, const Calculator& calc)
   ki(L"Effects", s.theme.effects);
   ki(L"Rounding", s.theme.rounding);
   ki(L"AccentDisplay", s.theme.accentDisplay);
+  ki(L"TitleBarColor", s.theme.titleBarColor);
   for (int i = 0; i < TC_Count; i++) kv(kThemeColorKeys[i], ColorToStr(s.theme.c[i]));
+
+  if (s.hasCustomTheme)
+  {
+    t += L"\r\n[CustomTheme]\r\n";
+    ki(L"Effects", s.customTheme.effects);
+    ki(L"Rounding", s.customTheme.rounding);
+    ki(L"AccentDisplay", s.customTheme.accentDisplay);
+    ki(L"TitleBarColor", s.customTheme.titleBarColor);
+    for (int i = 0; i < TC_Count; i++) kv(kThemeColorKeys[i], ColorToStr(s.customTheme.c[i]));
+  }
 
   t += L"\r\n[State]\r\n";
   ki(L"Degrees", calc.Degrees());
@@ -1005,6 +1093,14 @@ std::wstring SaveSettingsText(const Settings& s, const Calculator& calc)
   t += L"\r\n[Stack]\r\n";
   ki(L"Count", (int)stack.size());
   for (size_t i = 0; i < stack.size(); i++) kv(std::to_wstring(i).c_str(), Calculator::Serialize(stack[i]));
+
+  const auto& vars = calc.Variables();
+  if (!vars.empty())
+  {
+    t += L"\r\n[Memory]\r\n";
+    ki(L"Count", (int)vars.size());
+    for (size_t i = 0; i < vars.size(); i++) kv(std::to_wstring(i).c_str(), vars[i].name + L' ' + Calculator::Serialize(vars[i].v));
+  }
 
   return t;
 }

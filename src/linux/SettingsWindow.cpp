@@ -131,6 +131,8 @@ void SettingsWindow::Build()
   add(Group, 12, 294, 470, 140, I_None, L"Behavior");
   label(24, 316, 120, L"Hold key for 2nd:");
   add(Choice, 150, 316, 110, 24, I_ModKey, L"", L"Keyboard key that turns 2nd on while it is held.");
+  label(276, 316, 110, L"Memory gap lines:");
+  add(Spin, 390, 316, 80, 24, I_MemGap, L"", L"Empty stack lines always kept between the stack and the memory lines (0–99).\nAt most the empty lines on the display: a big number keeps the memory just above it, scroll up to see it.", 0, 99);
   add(Check, 24, 348, 140, 24, I_Sticky, L"2nd stays on", L"2nd stays on until it is clicked again.\nWhen off, it turns off after one function.");
   add(Check, 170, 348, 140, 24, I_BF16, L"Show bf16 button", L"Adds a bf16 (bfloat16) button to the float mode row.");
   add(Check, 316, 348, 160, 24, I_Topmost, L"Always on top", L"Keep the calculator above other windows.");
@@ -209,6 +211,7 @@ int SettingsWindow::Value(int id) const
   case I_DepthWide: return s.stackDepthWide;
   case I_Prec: return s.precision;
   case I_VecPrec: return s.vecPrecision;
+  case I_MemGap: return s.memoryGap;
   case I_Effects: return ActiveTheme(s).effects;
   case I_Rounding: return ActiveTheme(s).rounding;
   }
@@ -228,6 +231,7 @@ void SettingsWindow::SetValue(int id, int v)
   case I_DepthWide: s.stackDepthWide = v; break;
   case I_Prec: s.precision = v; break;
   case I_VecPrec: s.vecPrecision = v; break;
+  case I_MemGap: s.memoryGap = v; break;
   case I_Effects: s.theme.effects = v; break;
   case I_Rounding: s.theme.rounding = v; break;
   }
@@ -288,6 +292,7 @@ int SettingsWindow::PresetIndex() const
   {
     const Theme& t = presets[i].theme;
     if (t.effects == s.theme.effects && t.rounding == s.theme.rounding && t.accentDisplay == s.theme.accentDisplay &&
+        t.titleBarColor == s.theme.titleBarColor &&
         !memcmp(t.c, s.theme.c, sizeof(s.theme.c))) return i;
   }
 

@@ -1,5 +1,9 @@
 package com.cgcalc
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.platform.LocalContext
+import android.content.Context
+import android.content.ClipboardManager
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -190,6 +194,10 @@ fun SettingsScreen(act: MainActivity) {
           SwitchRow("Round every step in float modes", "Multi-step functions round each intermediate result (GPU style).", cs[5] != 0) { set(5, if (it) 1 else 0) }
           SwitchRow("Change cue", "Display text that changed fades briefly, so a change is easy to notice.", cs[6] != 0) { set(6, if (it) 1 else 0) }
           SwitchRow("Show bf16 button", "Adds a bf16 (bfloat16) button to the float mode row.", cs[7] != 0) { set(7, if (it) 1 else 0) }
+          Label("Memory gap lines: ${cs[8]}")
+          SliderRow(null, cs[8].coerceAtMost(16).toFloat(), 0f..16f, 15, onChange = { set(8, it.roundToInt()) }, onDone = {})
+          Note("Empty stack lines always kept between the stack and the memory lines, at most the empty lines " +
+               "on the display: a big number keeps the memory just above it, scroll up to see it.")
 
           Section("Layout")
         }
@@ -227,9 +235,32 @@ fun SettingsScreen(act: MainActivity) {
             FilterChip(selected = current == i, onClick = { Native.applyPreset(i); act.bump() },
                        label = { Text(name) },
                        modifier = item("theme$i").holdPeek("theme$i") { Native.applyPreset(i); act.bump() })
+
+          // A theme pasted from a desktop cgCalc.ini (shown once there is one)
+          if (remember(v) { Native.hasCustomTheme() })
+            FilterChip(selected = current == -3, onClick = { Native.applyPreset(-3); act.bump() },
+                       label = { Text("Custom") },
+                       modifier = item("theme-3").holdPeek("theme-3") { Native.applyPreset(-3); act.bump() })
         }
 
         Note("Hold a theme to see it on the calculator.", item(null))
+
+        // Paste a [Theme] section copied from the desktop version's cgCalc.ini: it becomes the custom theme
+        var pasteNote by remember { mutableStateOf("") }
+        val context = LocalContext.current
+        Column(item(null)) {
+          OutlinedButton(onClick = {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString() ?: ""
+            pasteNote = when (Native.pasteTheme(text)) {
+              1 -> "custom theme set"
+              2 -> "that is the system theme: chosen"
+              else -> "no theme in the clipboard (copy the [Theme] section of a desktop cgCalc.ini)"
+            }
+            act.bump()
+          }, modifier = Modifier.padding(top = 4.dp)) { Text("Paste theme") }
+          if (pasteNote.isNotEmpty()) Note(pasteNote)
+        }
 
         var effects by remember(v) { mutableFloatStateOf(theme.effects.toFloat()) }
         var rounding by remember(v) { mutableFloatStateOf(theme.rounding.toFloat()) }

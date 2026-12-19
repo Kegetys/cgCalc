@@ -40,6 +40,11 @@ object Native {
   val C_LASTX get() = ops[1]
   val C_ROLL_DOWN get() = ops[2]
   val C_ROLL_UP get() = ops[3]
+  val C_PI get() = ops[4]
+  val C_DIV get() = ops[5]
+  val C_MUL get() = ops[6]
+  val C_SUB get() = ops[7]
+  val C_ADD get() = ops[8]
   external fun holdTimer(pointerDown: Boolean, pointerOnKey: Boolean): Boolean
 
   external fun keyDown(key: Int, shift: Boolean, ctrl: Boolean, alt: Boolean, id: Int, repeat: Boolean): Int
@@ -51,6 +56,11 @@ object Native {
   external fun copyStack()
   external fun paste()
   external fun flipStack()
+  external fun recallMemory(i: Int)
+  external fun deleteMemory(i: Int)
+  external fun clearMemory()
+  external fun storeRegister(name: String)    // STO: X under the name
+  external fun recallRegister(name: String)   // RCL: the stored value pushed
   external fun canUndo(): Boolean
   external fun canRedo(): Boolean
 
@@ -58,7 +68,9 @@ object Native {
   external fun byline(): String
   external fun presetNames(): String
   external fun currentPreset(): Int
-  external fun applyPreset(i: Int)
+  external fun applyPreset(i: Int)   // i >= 0: a preset, -1: system theme, -3: the custom theme
+  external fun pasteTheme(text: String): Int   // 0: no theme found, 1: custom theme set, 2: system theme
+  external fun hasCustomTheme(): Boolean
   external fun setEffects(effects: Int, rounding: Int)
   external fun stackDepth(): Int
   external fun setRowScale(pct: Int)
@@ -81,6 +93,7 @@ object Native {
   const val C_ANGLE = 29
   const val C_SETTINGS = 30
   const val C_LOGO = 35
+  const val C_DOT = 20
   const val C_ENTER = 21
   const val C_BACK = 24
 
@@ -135,20 +148,37 @@ class DisplayState(
     val shifted: Boolean, val degrees: Boolean, val stackSize: Int,
     val depth: Int,     // lines the display shows; lines past it are for scrolling
     val levels: Int,    // stack levels there are to show (with the entry)
+    val stackRows: Int, // rows the stack uses (at least X's)
     val lines: List<DisplayLine>,
-)
+    val memory: List<MemoryLine>,   // oldest first, drawn above the stack (the newest lowest)
+    val memoryOnly: Boolean,        // 'm' held on a keyboard: only the memory shown
+    val memoryGap: Int,             // empty rows kept between the stack and the memory (Settings::memoryGap)
+) {
+  // Display row (0 = X) of the newest memory line (UiModel::MemoryFirstRow)
+  val memFirst get(): Int {
+    val gap = minOf(memoryGap, maxOf(0, depth - stackRows))
+    return maxOf(if (stackRows + memory.size <= depth) depth - memory.size else stackRows, stackRows + gap)
+  }
+  // Rows there are to show: the stack, and the memory above it
+  val rows get() = if (memory.isEmpty()) levels else maxOf(levels, memFirst + memory.size)
+}
+
+class MemoryLine(val name: String, val texts: List<String>)
 
 // Native.display() text: a header record, then one record per stack line
 fun parseDisplay(s: String): DisplayState {
   val recs = s.split(RS)
   val h = recs[0].split(US)
-  val lines = recs.drop(1).map { r ->
+  val memCount = h[15].toInt()
+  val lines = recs.subList(1, recs.size - memCount).map { r ->
     val f = r.split(US)
     DisplayLine(f[0], f[1], f[2] == "1", f[3] == "1", f[4], f[5], f[6].toInt())
   }
 
+  val memory = recs.takeLast(memCount).map { r -> val f = r.split(US); MemoryLine(f[0], f.drop(1).dropLast(1)) }
   return DisplayState(h[0], h[1].toInt(), h[2].toInt(), h[3], h[4] == "1", h[5].toInt(), h[6] == "1",
-                      h[7] == "1", h[8].toLong(), h[9] == "1", h[10] == "1", h[11].toInt(), h[12].toInt(), h[13].toInt(), lines)
+                      h[7] == "1", h[8].toLong(), h[9] == "1", h[10] == "1", h[11].toInt(), h[12].toInt(), h[13].toInt(),
+                      h[14].toInt(), lines, memory, h[16] == "1", h[17].toInt())
 }
 
 // Theme colors (TC_… order in src/Settings.h) and the numbers after them

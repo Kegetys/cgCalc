@@ -44,6 +44,11 @@ class PressState {
   var slidPages = 0       // pages turned on by sliding over their key
   var slid = false
   var slideTarget = -1
+
+  // . (STO) / π (RCL): held a moment or slid off, the keys around become memory registers; the
+  // release on one stores X there / pushes its value. A plain tap types the dot / pushes π.
+  var memKey = 0          // 0 = not a memory key, 1 = STO, 2 = RCL
+  var memTarget = -1      // the register key under the finger
 }
 
 private const val REPEAT_MS = 110L
@@ -55,6 +60,7 @@ class MainActivity : ComponentActivity(), Host {
   var pressedIdx by mutableIntStateOf(-1)     // the key drawn pressed
     private set
 
+  var regMode by mutableIntStateOf(0)         // keys drawn as memory registers: 1 = STO, 2 = RCL
   fun showPressed(idx: Int) { pressedIdx = idx }
   fun clearPressed() { pressedIdx = -1 }
   private var helpState = mutableStateOf(false)

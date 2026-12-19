@@ -216,9 +216,11 @@ jstring FN(rows)(JNIEnv* env, jobject)
 }
 
 // Display: a header record (modes, hlStart, hlLen, status, statusIsError, cursorPos, cueValues,
-// cueModes, redrawAfterMs, shifted, degrees, stack size, depth, levels), then one record per line
-// (label, text, isEntry, inexact, exact, shortText, bitsVectorN), X first. extraLines: lines past
-// the depth (for scrolling the stack); levels: the lines there are to show (stack + entry).
+// cueModes, redrawAfterMs, shifted, degrees, stack size, depth, levels, stackRows, memory count,
+// memoryOnly ('m' held: no stack lines, levels 0), memoryGap), then
+// one record per line (label, text, isEntry, inexact, exact, shortText, bitsVectorN), X first, then one
+// record per memory line (name, then its texts with fewer and fewer digits), oldest first. extraLines:
+// lines past the depth (for scrolling the stack); levels: the lines there are to show (stack + entry).
 jstring FN(display)(JNIEnv* env, jobject, jlong nowMs, jint extraLines)
 {
   const DisplayState d = g_model.GetDisplay((unsigned long long)nowMs, (int)extraLines);
@@ -237,7 +239,11 @@ jstring FN(display)(JNIEnv* env, jobject, jlong nowMs, jint extraLines)
   Add(s, g_model.calc.Degrees() ? 1 : 0);
   Add(s, (long long)g_model.ShownStack().size());
   Add(s, (long long)g_model.set.ActiveDepth());
-  Add(s, (long long)(g_model.calc.GetState().stack.size() + (g_model.calc.HasEntry() ? 1 : 0)));
+  Add(s, d.memoryOnly ? 0LL : (long long)(g_model.calc.GetState().stack.size() + (g_model.calc.HasEntry() ? 1 : 0)));
+  Add(s, (long long)d.stackRows);
+  Add(s, (long long)d.memory.size());
+  Add(s, d.memoryOnly ? 1 : 0);
+  Add(s, (long long)d.memoryGap);
   for (const DisplayLine& l : d.lines)
   {
     s += kRecord;
@@ -248,6 +254,13 @@ jstring FN(display)(JNIEnv* env, jobject, jlong nowMs, jint extraLines)
     Add(s, l.exact);
     Add(s, l.shortText);
     Add(s, l.bitsVectorN);
+  }
+
+  for (const UiModel::MemoryLine& m : d.memory)
+  {
+    s += kRecord;
+    Add(s, m.name);
+    for (const std::wstring& t : m.texts) Add(s, t);
   }
 
   return ToJ(env, s);
@@ -332,15 +345,21 @@ void FN(copyLevel)(JNIEnv* env, jobject, jint level) { Call c(env); g_model.Copy
 void FN(copyStack)(JNIEnv* env, jobject) { Call c(env); g_model.CopyStack(); }
 void FN(paste)(JNIEnv* env, jobject) { Call c(env); g_model.Paste(); }
 void FN(flipStack)(JNIEnv* env, jobject) { Call c(env); g_model.DoCommand(OPC(Flip)); }
+void FN(recallMemory)(JNIEnv* env, jobject, jint i) { Call c(env); g_model.RecallMemory((size_t)i); }
+void FN(deleteMemory)(JNIEnv* env, jobject, jint i) { Call c(env); g_model.DeleteMemory((size_t)i); }
+void FN(clearMemory)(JNIEnv* env, jobject) { Call c(env); g_model.ClearMemory(); }
+void FN(storeRegister)(JNIEnv* env, jobject, jstring name) { Call c(env); g_model.StoreRegister(FromJ(env, name)); }
+void FN(recallRegister)(JNIEnv* env, jobject, jstring name) { Call c(env); g_model.RecallRegister(FromJ(env, name)); }
 jboolean FN(canUndo)(JNIEnv*, jobject) { return g_model.calc.CanUndo(); }
 jboolean FN(canRedo)(JNIEnv*, jobject) { return g_model.calc.CanRedo(); }
 
 // Commands the Kotlin side needs: x⇄y, LASTx
 jintArray FN(opCmds)(JNIEnv* env, jobject)
 {
-  const jint v[] = { OPC(Swap), OPC(LastX), OPC(RollDown), OPC(RollUp) };
-  jintArray a = env->NewIntArray(4);
-  env->SetIntArrayRegion(a, 0, 4, v);
+  const jint v[] = { OPC(Swap), OPC(LastX), OPC(RollDown), OPC(RollUp), OPC(Pi), OPC(Div), OPC(Mul), OPC(Sub), OPC(Add) };
+  const jsize n = (jsize)(sizeof(v) / sizeof(v[0]));
+  jintArray a = env->NewIntArray(n);
+  env->SetIntArrayRegion(a, 0, n, v);
   return a;
 }
 
@@ -362,11 +381,17 @@ jstring FN(presetNames)(JNIEnv* env, jobject)
   return ToJ(env, s);
 }
 
-// The preset the theme is now (-1: the system theme, -2: a theme of its own)
+static bool SameTheme(const Theme& a, const Theme& b)
+{
+  return a.effects == b.effects && a.rounding == b.rounding && !memcmp(a.c, b.c, sizeof(a.c));
+}
+
+// The preset the theme is now (-1: the system theme, -2: a theme of its own, -3: the pasted custom theme)
 jint FN(currentPreset)(JNIEnv*, jobject)
 {
   const Settings& s = g_model.set;
   if (s.windowsTheme) return -1;
+  if (s.hasCustomTheme && SameTheme(s.theme, s.customTheme)) return -3;
 
   int count;
   const ThemePreset* p = GetThemePresets(&count);
@@ -376,26 +401,27 @@ jint FN(currentPreset)(JNIEnv*, jobject)
   return -2;
 }
 
-// i >= 0: a preset; -1: the system theme (follows light / dark)
+// i >= 0: a preset; -1: the system theme (follows light / dark); -3: the pasted custom theme
 void FN(applyPreset)(JNIEnv* env, jobject, jint i)
 {
   Call c(env);
   int count;
   const ThemePreset* p = GetThemePresets(&count);
-  if (i < 0) { RefreshWindowsTheme(); g_model.set.windowsTheme = true; }
+  if (i == -3) { if (g_model.set.hasCustomTheme) { g_model.set.windowsTheme = false; g_model.set.theme = g_model.set.customTheme; } }
+  else if (i < 0) { RefreshWindowsTheme(); g_model.set.windowsTheme = true; }
   else if (i < count) { g_model.set.windowsTheme = false; g_model.set.theme = p[i].theme; }
   g_androidHost.ScheduleSave();
 }
 
 // Calculator settings of the shared ini: precision, vecPrecision, stickySecond, rollAll,
-// invertRoll, roundSteps, changeCue, showBF16 (flags 0 / 1)
+// invertRoll, roundSteps, changeCue, showBF16 (flags 0 / 1), memoryGap
 jintArray FN(calcSettings)(JNIEnv* env, jobject)
 {
   const Settings& s = g_model.set;
   const jint v[] = { s.precision, s.vecPrecision, s.stickySecond, s.rollAll, s.invertRoll, s.roundSteps,
-                     s.changeCue, s.showBF16 };
-  jintArray a = env->NewIntArray(8);
-  env->SetIntArrayRegion(a, 0, 8, v);
+                     s.changeCue, s.showBF16, s.memoryGap };
+  jintArray a = env->NewIntArray(9);
+  env->SetIntArrayRegion(a, 0, 9, v);
   return a;
 }
 
@@ -403,10 +429,10 @@ jintArray FN(calcSettings)(JNIEnv* env, jobject)
 void FN(setCalcSettings)(JNIEnv* env, jobject, jintArray values)
 {
   Call c(env);
-  if (env->GetArrayLength(values) < 8) return;
+  if (env->GetArrayLength(values) < 9) return;
 
-  jint v[8];
-  env->GetIntArrayRegion(values, 0, 8, v);
+  jint v[9];
+  env->GetIntArrayRegion(values, 0, 9, v);
   Settings& s = g_model.set;
   s.precision = std::max(3, std::min(17, (int)v[0]));
   s.vecPrecision = std::max(3, std::min(17, (int)v[1]));
@@ -416,6 +442,7 @@ void FN(setCalcSettings)(JNIEnv* env, jobject, jintArray values)
   s.roundSteps = v[5] != 0;
   s.changeCue = v[6] != 0;
   s.showBF16 = v[7] != 0;
+  s.memoryGap = std::max(0, std::min(99, (int)v[8]));
   ApplyCalcSettings(s, g_model.calc);
   g_androidHost.ScheduleSave();
 }
@@ -424,10 +451,29 @@ void FN(setCalcSettings)(JNIEnv* env, jobject, jintArray values)
 void FN(setEffects)(JNIEnv* env, jobject, jint effects, jint rounding)
 {
   Call c(env);
-  g_model.set.theme.effects = effects;
-  g_model.set.theme.rounding = rounding;
+  Settings& s = g_model.set;
+  const bool custom = !s.windowsTheme && s.hasCustomTheme && SameTheme(s.theme, s.customTheme);
+  s.theme.effects = effects;
+  s.theme.rounding = rounding;
+  if (custom) s.customTheme = s.theme;      // (the custom theme keeps its own effects and rounding)
   g_androidHost.ScheduleSave();
 }
+
+// A theme pasted from a desktop ini ([Theme] section): applied and kept as the custom theme.
+// 0: no theme in the text, 1: done, 2: it was the system theme (that is chosen instead)
+jint FN(pasteTheme)(JNIEnv* env, jobject, jstring text)
+{
+  Call c(env);
+  Settings& s = g_model.set;
+  Theme t;
+  const int r = ParseThemeText(FromJ(env, text), s.theme, t);
+  if (r == 1) { s.customTheme = t; s.hasCustomTheme = true; s.theme = t; s.windowsTheme = false; }
+  else if (r == 2) { RefreshWindowsTheme(); s.windowsTheme = true; }
+  if (r) g_androidHost.ScheduleSave();
+  return r;
+}
+
+jboolean FN(hasCustomTheme)(JNIEnv*, jobject) { return g_model.set.hasCustomTheme; }
 
 // Visible stack lines (the drag handle under the display)
 // The stack lines of the layout in use (portrait and landscape have their own)

@@ -49,6 +49,9 @@ struct Theme
   // Display colors follow the system accent color (Windows: the title bar color), at the same
   // perceived lightness as the theme's own; a (nearly) gray accent keeps the theme's colors
   bool accentDisplay = false;
+
+  // Windows 11: the title bar in the TopBackground color (set per preset)
+  bool titleBarColor = true;
 };
 
 // Colors that accentDisplay recolors (editing one of them turns accentDisplay off)
@@ -79,6 +82,7 @@ struct Settings
   bool wideActive = false;    // not saved: the wide layout is in use
   int& ActiveDepth() { return wideActive ? stackDepthWide : stackDepth; }
   int precision = 10;         // significant digits
+  int memoryGap = 0;          // empty stack lines always kept between the stack and the memory lines (0..99)
   int vecPrecision = 6;       // ... for vectors that would otherwise be drawn too small
   bool topmost = false;
   bool showTooltips = true;
@@ -93,6 +97,8 @@ struct Settings
   int rowScale = 70;          // height of the upper button rows vs. digit rows, 50..100 %
   Theme theme;
   bool windowsTheme = false;  // use WindowsTheme() instead of 'theme' (which is kept for later)
+  bool hasCustomTheme = false; // a theme pasted in (Android: from a desktop ini), kept to choose again
+  Theme customTheme;
   IntRect window;             // saved window position (empty = default)
 
   // Layouts chosen automatically by the window size (at least one of the first three is on)
@@ -136,6 +142,10 @@ void SetSystemAccent(Rgb color, bool valid);
 // Settings and calculator state as ini text ("[Section]" lines, "Key=Value"; lines end with "\r\n")
 void LoadSettingsText(const std::wstring& text, Settings& s, Calculator& calc);
 std::wstring SaveSettingsText(const Settings& s, const Calculator& calc);
+
+// A [Theme] section (or a whole ini, or only its "Key=Value" lines) as a theme, starting from 'base'
+// for anything missing. Returns 0: no theme keys found, 1: a theme in 't', 2: the system theme ("Windows=1").
+int ParseThemeText(const std::wstring& text, const Theme& base, Theme& t);
 
 // The settings the engine reads itself (precision, rolling, rounding steps) copied into it.
 // (rollDepth follows the active layout and is set when drawing.)

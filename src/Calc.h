@@ -31,7 +31,7 @@ public:
     Swap, Drop, Dup, RollDown, RollUp, Clear, Pi, LastX,
     // Vector
     Vec2, Vec3, Vec4, Split, CompX, CompY, CompZ, CompW,
-    Dot, Cross, Length, LengthSq, Normalize, Distance, Lerp, Reflect, Angle, Project,
+    Dot, Cross, Length, LengthSq, Normalize, Distance, Lerp, Reflect, Angle, Project, Smoothstep,
     // Stack (menu only)
     Flip,
   };
@@ -48,6 +48,8 @@ public:
     Value lastX;                // X before the last function (LASTx)
     bool hasLastX = false;
     bool cleared = false;       // made by clearing a non-empty stack (undo history is trimmed at these)
+    bool editedX = false;       // the entry is X moved in for editing (storing it to memory puts it back)
+    unsigned memClear = 0;      // the memory clear this state comes after (see ClearVariables)
   };
 
   // The calculator's modes (saved with the state)
@@ -99,6 +101,7 @@ public:
 
   // Entry editing
   bool TypeChar(wchar_t c);   // digit in current base or '.'
+  bool TypeVectorChar(wchar_t c);   // '(' starts a typed vector, ',' next component, ')' closes it
   void Eex();
   void ChangeSign();
   void Backspace();           // character left of the cursor (nothing typed: drop X)
@@ -129,6 +132,26 @@ public:
   // Move X into the entry line for editing. 'shown' is X as displayed; that text is used
   // (minus spaces) when it gives back exactly X.
   bool EditX(const std::wstring& shown);
+
+  // Memory: named values. Typing '=' at the end of the entry starts a name ("1.5=width"); Enter then
+  // stores the number under that name instead of pushing it. With no number ("=width"), Enter pushes
+  // the stored value. Names are compared without case. The memory is not part of the undo history,
+  // except for clearing it: that only hides it, and undo brings it back, until something is stored
+  // or deleted (then it is cleared for good). It is saved as cleared.
+  struct Variable { std::wstring name; Value v; };
+  const std::vector<Variable>& Variables() const;     // oldest first (empty while cleared)
+  void SetVariables(std::vector<Variable> vars) { _vars = std::move(vars); _pendingClear = 0; }
+  int FindVariable(const std::wstring& name) const;   // -1 if there is none
+  bool RecallVariable(size_t i);      // push its value (one undo step; a name being typed is dropped)
+  void DeleteVariable(size_t i);
+  bool StoreX(const std::wstring& name);   // X under the name (a number being typed is pushed first); 0 deletes it
+  void ClearVariables(bool undoStep = false);   // hidden until undone (undoStep: an undo step of its own)
+  bool InName() const { return _st.entry.find(L'=') != std::wstring::npos; }   // a name is being typed
+  static bool IsStoreZero(const Value& v);   // storing this deletes the name instead
+  bool TypeNameChar(wchar_t c);       // '=' (at the end of the entry) or a character of the name
+  void CancelName();                  // the name typed so far goes away (the number stays)
+  static bool IsNameChar(wchar_t c);
+  static constexpr size_t kMaxNameLen = 16;
 
   // IEEE float mode. Changing it rounds the whole stack (undoable).
   void SetFloatMode(FloatMode m);
@@ -164,6 +187,11 @@ public:
 
 private:
   State _st;
+  std::vector<Variable> _vars;
+  unsigned _pendingClear = 0, _clearCount = 0;    // the memory clear that undo can still take back (0: none)
+  bool MemoryHidden() const { return _pendingClear && _st.memClear == _pendingClear; }
+  void MemoryChanging();              // before a store or delete: a hidden (cleared) memory is cleared for good
+  void StoreOrRecall();               // Enter with a name typed
   bool _degrees = true;
   int _base = 10;
   FloatMode _floatMode = FloatMode::Off;

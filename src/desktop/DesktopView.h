@@ -119,6 +119,9 @@ public:
   // The line is the entry when typing, otherwise X as displayed.
   int EntryDigitAt(int x, int y) const;
 
+  // The memory line (index into calc.Variables()) at (x, y) in the last drawn frame, or -1
+  int MemoryAt(int x, int y) const;
+
 private:
   UiModel& _model;
   Layout _layout;
@@ -132,6 +135,7 @@ private:
   float _entryScroll = 0;     // a long entry line: how far it is scrolled left (pixels of text hidden on the left)
   float _entryY0 = 0, _entryY1 = 0;
   std::vector<ValueTip> _valueTips;
+  std::vector<std::pair<RectF, int>> _memRects;   // memory lines drawn in the last frame
   long long _redrawAfterMs = -1;
   float _stackScroll = 0, _stackScrollTarget = 0;
   const Settings& set() const { return _model.set; }

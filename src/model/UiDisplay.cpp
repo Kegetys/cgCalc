@@ -94,11 +94,36 @@ DisplayState UiModel::GetDisplay(unsigned long long now, int extraLines)
   }
   else
   {
-    // The entry being typed is not on the stack yet
-    ds.status = L"stack size: " + std::to_wstring(calc.GetState().stack.size());
+    // The entry being typed is not on the stack yet. With something in memory: "memory: 2   stack: 3"
+    const size_t mem = calc.Variables().size();
+    ds.status = mem ? L"memory: " + std::to_wstring(mem) + L"   stack: " + std::to_wstring(calc.GetState().stack.size())
+                    : L"stack size: " + std::to_wstring(calc.GetState().stack.size());
 
     // Back in the undo history (redo available): how far
     if (calc.CanRedo()) ds.status = L"undo depth: " + std::to_wstring(calc.RedoCount()) + L"   " + ds.status;
+
+    // A name being typed after '=': what Enter will do (replacing a stored value: in the warning color)
+    if (calc.InName())
+    {
+      const std::wstring& e = calc.GetState().entry;
+      const size_t eq = e.find(L'=');
+      const bool exists = calc.FindVariable(e.substr(eq + 1)) >= 0;
+      Value v;
+      const bool zero = eq > 0 && calc.ParseEntry(v) && Calculator::IsStoreZero(v);
+      if (eq == 0) ds.status = L"memory recall";
+      else if (zero) { ds.status = exists ? L"memory delete" : L"0 is not stored"; ds.statusIsError = exists; }
+      else if (exists) { ds.status = L"memory overwrite"; ds.statusIsError = true; }
+      else ds.status = L"memory store";
+    }
+  }
+
+  // 'm' held: only the memory
+  ds.memoryOnly = _memViewKey != 0;
+  if (ds.memoryOnly)
+  {
+    const size_t mem = calc.Variables().size();
+    ds.status = mem ? L"memory: " + std::to_wstring(mem) : L"memory is empty";
+    ds.statusIsError = false;
   }
 
   // Stack lines, X first
@@ -149,6 +174,25 @@ DisplayState UiModel::GetDisplay(unsigned long long now, int extraLines)
   }
 
   ds.cursorPos = calc.CursorPos();
+  ds.stackRows = ds.memoryOnly ? 0 : (std::max)(1, (int)stack.size() + (hasEntry ? 1 : 0));
+  ds.memoryGap = ds.memoryOnly ? 0 : set.memoryGap;
+
+  // Memory lines: the value at the precision, then with fewer digits for long names
+  for (const Calculator::Variable& var : calc.Variables())
+  {
+    MemoryLine m;
+    m.name = var.name;
+    m.texts.push_back(calc.Format(var.v));
+    for (int prec : { 8, 6, 4 })
+      if (prec < set.precision)
+      {
+        std::wstring t = calc.Format(var.v, prec);
+        if (t != m.texts.back()) m.texts.push_back(t);
+      }
+
+    ds.memory.push_back(m);
+    valueSig += L'|' + var.name + L'=' + m.texts[0];
+  }
 
   // No cue while the entry is being edited, nor when it is erased without touching the stack.
   // Committing it (Enter, an operation) changes the stack and gives a cue.

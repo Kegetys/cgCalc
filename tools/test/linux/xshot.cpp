@@ -290,6 +290,7 @@ static KeySym CharSym(char c)
   case '.': return XK_period; case ',': return XK_comma; case '^': return XK_asciicircum; case '%': return XK_percent;
   case '&': return XK_ampersand; case '|': return XK_bar; case '~': return XK_asciitilde; case '<': return XK_less;
   case '>': return XK_greater; case '(': return XK_parenleft; case ')': return XK_parenright;
+  case '=': return XK_equal; case '_': return XK_underscore;
   }
 
   return NoSymbol;

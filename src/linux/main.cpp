@@ -53,6 +53,7 @@ using ValueTip = DesktopView::ValueTip;
 enum MenuId
 {
   IDM_COPY = 1, IDM_COPY_Y, IDM_COPY_Z, IDM_COPY_STACK, IDM_PASTE, IDM_FLIP, IDM_UNDO, IDM_REDO, IDM_TOPMOST, IDM_SETTINGS, IDM_HELP,
+  IDM_MEM_RECALL, IDM_MEM_DELETE, IDM_MEM_CLEAR,
 };
 
 enum TimerId { TIMER_FLASH, TIMER_SAVE, TIMER_BLINK, TIMER_HOLD, TIMER_TIP, TIMER_TIP_HIDE, TIMER_SIZE_END, TIMER_SYNC, TIMER_SETTINGS_TIP };
@@ -161,7 +162,7 @@ private:
 
   // Mouse
   int PageState() const { return _model.PageState(); }
-  void ShowContextMenu(int rootX, int rootY);
+  void ShowContextMenu(int rootX, int rootY, int mem = -1);   // mem: the memory line clicked, or -1
   int RunMenu(const std::vector<X11Popup::Item>& items, int rootX, int rootY);
   void ClickDigit(int i, int dir);
   void StartDrag(int rootY);
@@ -245,6 +246,7 @@ private:
   // enough vertically, a drag that scrolls the stack
   bool _dispPress = false, _dispScrolling = false;
   int _dispDigit = -1, _dispPressY = 0;
+  int _dispMem = -1;          // the memory line pressed (recalled on release, unless dragged)
   float _dispPressScroll = 0;
 
   // Dragging the handle above the display (changes the number of stack lines)
@@ -805,10 +807,26 @@ void MainWindow::Flash(int cmd)
 void MainWindow::StartTimer(UiModel::Timer, unsigned ms) { SetTimer(TIMER_HOLD, ms); }
 void MainWindow::StopTimer(UiModel::Timer) { KillTimer(TIMER_HOLD); }
 
-// Right-click menu: copy / paste, flip, undo / redo, always on top, settings, help
-void MainWindow::ShowContextMenu(int rootX, int rootY)
+// Right-click menu: memory (on a memory line: recall / delete it), copy / paste, flip, undo / redo,
+// always on top, settings, help
+void MainWindow::ShowContextMenu(int rootX, int rootY, int mem)
 {
   HideTip();
+  const auto& vars = _model.calc.Variables();
+  if (mem >= (int)vars.size()) mem = -1;
+  std::vector<X11Popup::Item> memItems;
+  if (mem >= 0)
+  {
+    memItems.push_back({ L"Recall " + vars[(size_t)mem].name, L"", IDM_MEM_RECALL });
+    memItems.push_back({ L"Delete " + vars[(size_t)mem].name, L"", IDM_MEM_DELETE });
+  }
+
+  if (!vars.empty())
+  {
+    memItems.push_back({ L"Clear memory", L"", IDM_MEM_CLEAR });
+    memItems.push_back({});
+  }
+
   const size_t n = _model.ShownStack().size();
   std::vector<X11Popup::Item> items = {
     { L"Copy stack", L"Ctrl+Shift+C", IDM_COPY_STACK, n >= 1 },
@@ -826,9 +844,13 @@ void MainWindow::ShowContextMenu(int rootX, int rootY)
     { L"Settings...", L"", IDM_SETTINGS },
     { L"Keys & help", L"F1", IDM_HELP },
   };
+  items.insert(items.begin(), memItems.begin(), memItems.end());
 
   switch (RunMenu(items, rootX, rootY))
   {
+  case IDM_MEM_RECALL: _model.RecallMemory((size_t)mem); break;
+  case IDM_MEM_DELETE: _model.DeleteMemory((size_t)mem); break;
+  case IDM_MEM_CLEAR: _model.ClearMemory(); break;
   case IDM_COPY: _model.CopyX(); Redraw(); break;
   case IDM_COPY_Y: _model.CopyLevel(1); Redraw(); break;
   case IDM_COPY_Z: _model.CopyLevel(2); Redraw(); break;
@@ -1149,7 +1171,7 @@ void MainWindow::UpdateCursor(int x, int y)
 {
   Cursor c = _curArrow;
   if (_view.GetInput().dragging || _dispScrolling || _view.InHandle(x, y)) c = _curSizeNS;
-  else if (_view.EntryDigitAt(x, y) >= 0 || _view.LogoAt(x, y)) c = _curHand;
+  else if (_view.EntryDigitAt(x, y) >= 0 || _view.LogoAt(x, y) || _view.MemoryAt(x, y) >= 0) c = _curHand;
   if (c != _curShown) { XDefineCursor(_dpy, _win, c); _curShown = c; }
 }
 
@@ -1291,6 +1313,7 @@ void MainWindow::OnButtonDown(const XButtonEvent& ev)
     _dispPress = true;
     _dispScrolling = false;
     _dispDigit = _view.EntryDigitAt(x, y);
+    _dispMem = _view.MemoryAt(x, y);
     _dispPressY = y;
     _dispPressScroll = _view.StackScroll();
     _capture = true;
@@ -1319,7 +1342,7 @@ void MainWindow::OnButtonUp(const XButtonEvent& ev)
   if (ev.button == Button3)
   {
     if (_rightHandled) { _rightHandled = false; return; }   // skip the context menu
-    if (!_capture) ShowContextMenu(ev.x_root, ev.y_root);
+    if (!_capture) ShowContextMenu(ev.x_root, ev.y_root, _view.MemoryAt(ev.x, ev.y));
     return;
   }
 
@@ -1328,9 +1351,10 @@ void MainWindow::OnButtonUp(const XButtonEvent& ev)
   if (_dispPress)
   {
     const bool click = !_dispScrolling && _dispDigit >= 0;
-    const int ch = _dispDigit;
+    const int ch = _dispDigit, mem = _dispScrolling ? -1 : _dispMem;
     EndCapture();
     if (click) ClickDigit(ch, +1);
+    else if (mem >= 0) _model.RecallMemory((size_t)mem);
     UpdateCursor(ev.x, ev.y);
     return;
   }

@@ -631,9 +631,14 @@ void DesktopView::DrawDisplay(Painter& p, unsigned long long nowMs)
   const DisplayState ds = _model.GetDisplay(nowMs, extra);
   _redrawAfterMs = ds.redrawAfterMs;
 
-  const int levels = (int)_model.calc.GetState().stack.size() + (_model.calc.HasEntry() ? 1 : 0);
-  _maxStackScroll = (std::max)(0, levels - depth) * lh;
-  std::wstring sig = std::to_wstring(levels);
+  const int levels = ds.memoryOnly ? 0 : (int)_model.calc.GetState().stack.size() + (_model.calc.HasEntry() ? 1 : 0);
+
+  // Memory lines above the stack: at the top, or (when they don't fit there) right above the stack
+  const int memCount = (int)ds.memory.size();
+  const int memFirst = UiModel::MemoryFirstRow(memCount, ds.stackRows, depth, ds.memoryGap);
+  const int rows = memCount ? (std::max)(levels, memFirst + memCount) : levels;
+  _maxStackScroll = (std::max)(0, rows - depth) * lh;
+  std::wstring sig = std::to_wstring(levels) + L'/' + std::to_wstring(memCount) + (ds.memoryOnly ? L"m" : L"");
   for (int i = 0; i < depth && i < (int)ds.lines.size(); i++) { sig += L'|'; sig += ds.lines[(size_t)i].text; }
   if (sig != _shownSig) { _shownSig = sig; _stackScrollTarget = 0; }     // a change: back to X
   _stackScrollTarget = std::clamp(_stackScrollTarget, 0.f, _maxStackScroll);
@@ -690,6 +695,8 @@ void DesktopView::DrawDisplay(Painter& p, unsigned long long nowMs)
     const DisplayLine& line = ds.lines[(size_t)level];
     float y1 = bottom - level * lh + scroll, y0 = y1 - lh;
     if (y0 >= d.bottom || y1 <= sy1) continue;
+    if (ds.memoryOnly) break;                                         // ('m' held: no stack lines)
+    if (level >= memFirst && level < memFirst + memCount) continue;   // (a memory line there)
 
     const RectF lr = RectF(d.left + pad, y0, d.left + pad + lh * 1.1f, y1);
     const std::wstring name = labelName(line.label);
@@ -818,6 +825,69 @@ void DesktopView::DrawDisplay(Painter& p, unsigned long long nowMs)
     }
 
     p.DrawString(text, vr, TF(font, size), line.inexact ? warnCol : valueCol, TextAlign::Trailing);
+  }
+
+  // Memory: "name: value" lines (the newest lowest), a line between them and the stack
+  _memRects.clear();
+  if (memCount)
+  {
+    // (clipped under the status line also when not scrolled: lines above the display are cut there)
+    if (scroll <= 0) p.PushClip(RectF(d.left, sy1, d.right, d.bottom));
+    // A line between the stack and the memory. With no empty rows between them, the memory rows
+    // shrink (their text with them) to make a gap
+    const int freeRows = memFirst - ds.stackRows;
+    const float gapH = ds.memoryOnly || freeRows > 0 ? 0.f : lh * 0.35f;
+    // (the gap is taken from the memory rows on the display; ones above it, scrolled to, keep the pitch)
+    const int memShown = std::clamp(depth - memFirst, 1, memCount);
+    const float mlh = lh - gapH / memShown, k = mlh / lh;
+    const float memBottom = bottom - memFirst * lh + scroll;
+    const float lineW = (std::max)(1.f, std::round(u * 0.025f));
+    const float inset = pad;     // (as wide as the stack lines)
+
+    const float size = k * lh * 0.8f * set().displayFontPct / 100.f / (DisplayLineScale() * kDisplayLineSpacing);
+    const TextFont memLabelFont = TF(font, labelSize * k);
+
+    // In the middle of the visible space: from the bottom of the lowest memory value's digits to the
+    // top of the text in the stack row under it (its value, or for an empty row its label). Text
+    // centered in a row: digits from about 0.29 font sizes above the center to 0.41 below it.
+    const float memTextBottom = memBottom - gapH - mlh * 0.5f + size * 0.41f;
+    const float stackTextTop = memBottom + lh * 0.5f - (freeRows > 0 ? labelSize : size / k) * 0.29f;
+    const float ly = std::round((memTextBottom + stackTextTop) * 0.5f);
+    if (!ds.memoryOnly && ly > sy1 && ly < d.bottom) p.FillRect(RectF(d.left + inset, ly - lineW * 0.5f, d.right - inset, ly + lineW * 0.5f), Color(labelCol.r, labelCol.g, labelCol.b, labelCol.a * 0.15f));
+
+    for (int i = 0; i < memCount; i++)
+    {
+      const UiModel::MemoryLine& m = ds.memory[(size_t)i];
+      const float y1 = memBottom - gapH - (memCount - 1 - i) * mlh, y0 = y1 - mlh;
+      if (y0 >= d.bottom || y1 <= sy1 + 0.5f) continue;   // (+0.5: rounding at the edge)
+
+      // The name as the stack labels: centered in their name column and the colon in its column when
+      // it fits there, else starting where their letters do; centered in the row as they are
+      const float nW = p.Width(m.name, memLabelFont), cW = p.Width(L":", memLabelFont);
+      const bool inColumn = nW <= nameW;
+      const float nameX = inColumn ? d.left + pad + (nameW - nW) * 0.5f
+                                   : d.left + pad + (std::max)(0.f, (nameW - p.Width(L"X", labelFont)) * 0.5f);
+      const float nameEnd = inColumn ? d.left + pad + nameW + cW : nameX + nW + cW;
+
+      // The value with as many digits as fit next to the name
+      const RectF vr((std::max)(nameEnd + 1.f, d.left + pad + lh * 1.1f) + lh * 0.1f, y0, d.right - pad, y1);
+      size_t t = 0;
+      while (t + 1 < m.texts.size() && p.Width(m.texts[t], TF(font, size)) > vr.right - vr.left) t++;
+
+      if (inColumn)
+      {
+        p.DrawString(m.name, RectF(nameX, y0, nameX + nW + 1.f, y1), memLabelFont, labelCol, TextAlign::Leading);
+        p.DrawString(L":", RectF(d.left + pad + nameW, y0, nameEnd + 1.f, y1), memLabelFont, labelCol, TextAlign::Leading);
+      }
+      else p.DrawString(m.name + L":", RectF(nameX, y0, (std::min)(nameEnd + 1.f, d.left + (d.right - d.left) * 0.5f), y1), memLabelFont, labelCol, TextAlign::Leading);
+      p.DrawString(m.texts[t], vr, TF(font, size), cueCol(labelCol, cueValues), TextAlign::Trailing);   // (label color: apart from the stack)
+
+      const RectF hit(d.left, (std::max)(y0, sy1), d.right, (std::min)(y1, d.bottom));
+      if (t > 0) _valueTips.push_back({ hit, m.texts[0] });
+      _memRects.push_back({ hit, i });
+    }
+
+    if (scroll <= 0) p.PopClip();
   }
 
   if (scroll > 0)
@@ -1104,6 +1174,13 @@ static bool IsDigitChar(wchar_t c, int radix)
 }
 
 // Index of the clickable digit of the X line at x, y (-1: none)
+int DesktopView::MemoryAt(int x, int y) const
+{
+  for (const auto& r : _memRects)
+    if (r.first.Contains((float)x, (float)y)) return r.second;
+  return -1;
+}
+
 int DesktopView::EntryDigitAt(int x, int y) const
 {
   if (_entryChars.empty() || y < _entryY0 || y >= _entryY1) return -1;

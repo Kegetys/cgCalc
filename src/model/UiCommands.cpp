@@ -96,7 +96,54 @@ Op UiModel::RollKeyOp(Op op) const
   return op == Op::RollUp ? Op::RollDown : Op::RollUp;
 }
 
-// Hold C / Ctrl+Backspace: back to dec, no float mode, no vec / 2nd page
+void UiModel::Changed()
+{
+  _host->ScheduleSave();
+  _host->Redraw();
+}
+
+// ---------------------------------------------------------------------------
+// Memory
+// ---------------------------------------------------------------------------
+
+void UiModel::RecallMemory(size_t i)
+{
+  calc.ClearCanKeepArgs();
+  if (calc.RecallVariable(i)) _cueRequest = true;
+  Changed();
+}
+
+void UiModel::StoreRegister(const std::wstring& name)
+{
+  calc.ClearCanKeepArgs();
+  calc.StoreX(name);
+  Changed();
+}
+
+void UiModel::RecallRegister(const std::wstring& name)
+{
+  calc.ClearCanKeepArgs();
+  const int i = calc.FindVariable(name);
+  if (i < 0) calc.SetMessage(L"no variable " + name, true);
+  else if (calc.RecallVariable((size_t)i)) _cueRequest = true;
+  Changed();
+}
+
+void UiModel::DeleteMemory(size_t i)
+{
+  calc.DeleteVariable(i);
+  calc.ClearMessage();
+  Changed();
+}
+
+void UiModel::ClearMemory()
+{
+  calc.ClearVariables(true);     // (an undo step: undo brings the memory back)
+  calc.SetMessage(L"memory cleared");
+  Changed();
+}
+
+// Hold C / Ctrl+Backspace: back to dec, no float mode, no vec / 2nd page, memory cleared
 // (The clear's undo step has the base and float mode, so undo brings them back too.)
 void UiModel::ResetModes()
 {
@@ -104,6 +151,7 @@ void UiModel::ResetModes()
   modes.base = 10;
   modes.fmode = FloatMode::Off;
   calc.SetModes(modes);
+  calc.ClearVariables();
   set.vecPage = false;
   _second = false;
   _secondOffOnRelease = false;
@@ -313,6 +361,10 @@ void UiModel::KeyCommand(int cmd, KeyPress kp)
 // Keys that aren't characters (and Ctrl / Alt / Shift combinations); characters come through OnChar
 KeyResult UiModel::OnKeyDown(int key, KeyMods mods, KeyPress kp)
 {
+  // Typing a name ("=width"): keys only type its characters (through OnChar). Esc, F1 and the Ctrl
+  // shortcuts work as usual; the 2nd modifier isn't held (Shift gives capitals).
+  if (calc.InName() && !mods.ctrl && key != Key_Escape && key != KeyF(1)) return KeyResult::Handled;
+
   const int modKey = ModKey();
   if (modKey && key == modKey)
   {
@@ -453,6 +505,7 @@ KeyResult UiModel::OnKeyDown(int key, KeyMods mods, KeyPress kp)
 KeyResult UiModel::OnKeyUp(int key, KeyPress kp)
 {
   if (_heldKey && kp.id == _heldKey) { _heldKey = 0; _host->StopTimer(Timer_Hold); }
+  if (_memViewKey && kp.id == _memViewKey) { _memViewKey = 0; _host->Redraw(); }
   const int modKey = ModKey();
   if (modKey && key == modKey)
   {
@@ -466,6 +519,15 @@ KeyResult UiModel::OnKeyUp(int key, KeyPress kp)
 // A typed character: digits, operators, letter shortcuts
 KeyResult UiModel::OnChar(wchar_t ch, KeyMods mods, KeyPress kp)
 {
+  // '=' at the end of the entry starts a name; then the characters go to it (operators do nothing)
+  if (calc.InName() || (ch == L'=' && !mods.ctrl))
+  {
+    if (ch == L'\r') KeyCommand(C_Enter, kp);
+    else if (ch == L'\b') DoCommand(C_Back);
+    else if (calc.TypeNameChar(ch)) Changed();
+    return KeyResult::Handled;
+  }
+
   if (mods.alt && !mods.ctrl)
   {
     // With Alt as the 2nd key, Alt+key works like the plain key (Alt+Space still opens the system menu)
@@ -478,11 +540,31 @@ KeyResult UiModel::OnChar(wchar_t ch, KeyMods mods, KeyPress kp)
 
   if (ch < 32 && ch != L'\r' && ch != L'\b' && ch != L'\t') return KeyResult::Handled;
 
+  // A vector typed in parentheses: "(1, 2, 3)" (in it ',' goes to the next component, not the decimal point)
+  const bool parenVector = !calc.GetState().entry.empty() && calc.GetState().entry[0] == L'(';
+  if (ch == L'(' || ch == L')' || (ch == L',' && parenVector))
+  {
+    if (calc.TypeVectorChar(ch)) Changed();
+    return KeyResult::Handled;
+  }
+
+  if (ch == L'-' && parenVector && calc.TypeVectorChar(ch)) { Changed(); return KeyResult::Handled; }
+
+  // 'm' held down: the display shows only the memory until it is released
+  if ((ch == L'm' || ch == L'M') && !mods.shift && kp.id)
+  {
+    if (!_memViewKey) { _memViewKey = kp.id; _host->Redraw(); }
+    return KeyResult::Handled;
+  }
+
   int cmd = CharToCmd(ch, mods.shift);
 
   // '-' right after the 'e' of an exponent is its sign, not subtraction
   // (in decimal only: in hex 'e' is a digit)
   if (ch == L'-' && calc.Base() == 10 && calc.HasEntry() && calc.GetState().entry.back() == L'e') cmd = C_Neg;
+
+  // '-' with the cursor inside the entry (not at its end): the sign there, as ± (not subtraction)
+  if (ch == L'-' && calc.HasEntry() && calc.GetState().cursorFromEnd > 0) cmd = C_Neg;
   if (cmd != C_None) KeyCommand(cmd, kp);
   return KeyResult::Handled;
 }
@@ -492,6 +574,7 @@ void UiModel::OnFocusLost()
 {
   if (_heldKey) { _heldKey = 0; _host->StopTimer(Timer_Hold); }
   if (_modHeld) { _modHeld = false; _host->Redraw(); }
+  if (_memViewKey) { _memViewKey = 0; _host->Redraw(); }
 }
 
 // ---------------------------------------------------------------------------
@@ -501,6 +584,9 @@ void UiModel::OnFocusLost()
 // A key pressed with the mouse or a finger; starts the hold timer when holding it does something
 void UiModel::PressKey(int cmd)
 {
+  // Keys clicked while typing a name: Enter stores / recalls and ← deletes its last character, as
+  // on the keyboard; any other key drops the name first (the number stays)
+  if (cmd != C_Enter && cmd != C_Back) calc.CancelName();
   calc.ClearCanKeepArgs();
   _heldKey = 0;
   _mouseCmd = true;

@@ -35,6 +35,9 @@
 #define IDC_VECPREC         1036
 #define IDC_VECPREC_SPIN    1037
 #define IDC_INVERTROLL      1038
+#define IDC_MEMGAP          1040
+#define IDC_MEMGAP_SPIN     1041
+#define IDC_TITLEBAR        1042
 #define IDC_DEPTHWIDE       1029
 #define IDC_DEPTHWIDE_SPIN  1030
 #define IDC_LAYOUT_LAND     1031

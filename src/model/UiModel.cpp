@@ -66,7 +66,7 @@ void UiModel::BuildRows(std::vector<std::vector<KeyDef>>& rows) const
       rows.push_back({ K(L".x", OPC(CompX)), K(L".y", OPC(CompY)), K(L".z", OPC(CompZ)),
                        K(L".w", OPC(CompW)), K(L"min", OPC(Min)), K(L"max", OPC(Max)) });
       rows.push_back({ K(L"|v|²", OPC(LengthSq)), K(L"proj", OPC(Project)), K(L"sat", OPC(Saturate)),
-                       K(L"floor", OPC(Floor)), K(L"frac", OPC(Frac)), K(L"", C_None) });
+                       K(L"smstep", OPC(Smoothstep)), K(L"floor", OPC(Floor)), K(L"frac", OPC(Frac)) });
     }
   }
   else if (base != 10)
@@ -265,6 +265,7 @@ std::wstring UiModel::DescribeOp(Op op) const
   case Op::Reflect: return L"Reflect\nY = incident, X = normal → Y − 2·dot(X, Y)·X\nThe normal should be normalized.\nKeyboard: Shift+R";
   case Op::Angle: return L"Angle between two vectors, in " + angle + L"\nY, X → angle  (keyboard: Shift+A)";
   case Op::Project: return L"Project Y onto X\nY, X → X·dot(Y, X)/dot(X, X)  (keyboard: Shift+P)";
+  case Op::Smoothstep: return L"Smoothstep (as in HLSL)\nZ = edge0, Y = edge1, X = x → t²·(3 − 2t),\nt = saturate((x − edge0)/(edge1 − edge0))\nComponent-wise; scalars broadcast.";
   }
 
   return L"";
@@ -344,6 +345,7 @@ const wchar_t* UiModel::OpName(Op op)
   case Op::Dot: return L"dot"; case Op::Cross: return L"cross"; case Op::Length: return L"|v|"; case Op::LengthSq: return L"|v|²";
   case Op::Normalize: return L"normalize"; case Op::Distance: return L"distance"; case Op::Lerp: return L"lerp";
   case Op::Reflect: return L"reflect"; case Op::Angle: return L"angle"; case Op::Project: return L"project";
+  case Op::Smoothstep: return L"smoothstep";
   case Op::Flip: return L"flip stack";
   }
 
@@ -393,16 +395,23 @@ const wchar_t* UiModel::HelpText()
     L"  Ctrl+X           copy X and drop it\n"
     L"  Ctrl+Shift+C     copy the whole stack\n"
     L"  A function done from the keyboard is named in the status line.\n\n"
+    L"Memory\n"
+    L"  1.5=width Enter  store the number as width (Left first: X itself)\n"
+    L"  =width Enter     push the stored value (or click its line)\n"
+    L"  hold m           show only the memory\n"
+    L"  Right-click a memory line to delete it; holding C clears the memory.\n\n"
     L"Holding a key\n"
     L"  Hold a function key (+, √x, sin, normalize, vec3, ...) for half a second,\n"
     L"  with the mouse or on the keyboard: its arguments go back under the result,\n"
     L"  e.g. Y X + held gives Y X Y+X. Undo takes back both at once.\n"
-    L"  Hold C: clear and also reset the modes (dec, no float mode, vec and 2nd off).\n\n"
+    L"  Hold C: clear and also reset the modes (dec, no float mode, vec and 2nd off)\n"
+    L"  and clear the memory.\n\n"
     L"Vectors\n"
     L"  vec2/3/4 build a vector from the stack. Items can be scalars or\n"
     L"  smaller vectors, like float4(v.xyz, 1) in HLSL.\n"
     L"  Arithmetic and functions work per component; scalars broadcast.\n"
     L"  lerp: Z=a Y=b X=t    refl: Y=incident X=normal\n"
+    L"  smstep (2nd): Z=edge0 Y=edge1 X=x, as HLSL smoothstep\n"
     L"  proj: Y projected onto X    ∠: angle between Y and X\n"
     L"  2nd page: .x .y .z .w extract a component.\n\n"
     L"Right-click for the menu.";

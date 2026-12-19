@@ -95,9 +95,11 @@ import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.round
 import kotlin.math.roundToInt
 
 // One key on the screen (both halves of a split key are buttons of their own)
@@ -434,7 +436,7 @@ fun CalcScreen(act: MainActivity) {
   val disp = remember(v, extraLines) { parseDisplay(Native.display(SystemClock.uptimeMillis(), extraLines)) }
 
   // Any change to what the display shows (a key, a command) scrolls back to X
-  val shownSig = remember(disp) { disp.levels.toString() + disp.lines.take(disp.depth).joinToString("|") { it.text } }
+  val shownSig = remember(disp) { disp.levels.toString() + "/" + disp.memory.size + disp.lines.take(disp.depth).joinToString("|") { it.text } }
   LaunchedEffect(shownSig) {
     if (scrollPx > 0f) animate(scrollPx, 0f) { x, _ -> scrollPx = x }
   }
@@ -491,11 +493,12 @@ fun CalcScreen(act: MainActivity) {
         // display (Initial pass), so a right click presses no key.
         var menu by remember { mutableStateOf(false) }
         var menuPos by remember { mutableStateOf(Offset.Zero) }
+        var menuMem by remember { mutableIntStateOf(-1) }   // the memory line long-pressed, or -1
 
         // The stack scrolled by delta px (> 0: towards the levels above); returns the part used
         fun scrollStack(delta: Float): Float {
           val lh = stackLineHeight(layoutNow, dispNow.depth)
-          val maxPx = max(0, dispNow.levels - dispNow.depth) * lh
+          val maxPx = max(0, dispNow.rows - dispNow.depth) * lh
           val old = scrollPx.coerceIn(0f, maxPx)
           val now = (old + delta).coerceIn(0f, maxPx)
           scrollPx = now
@@ -653,6 +656,27 @@ fun CalcScreen(act: MainActivity) {
                           continue
                         }
 
+                        // . (STO) / π (RCL): nothing yet; held or slid off, the keys around become registers
+                        if ((b.cmd == Native.C_DOT || b.cmd == Native.C_PI) && b.enabled) {
+                          act.press.pointerId = id
+                          act.press.index = idx
+                          act.press.cmd = b.cmd
+                          act.press.onKey = true
+                          act.press.pageBit = 0
+                          act.press.slid = false
+                          act.press.slideTarget = -1
+                          act.press.memKey = if (b.cmd == Native.C_DOT) 1 else 2
+                          act.press.memTarget = -1
+                          act.showPressed(idx)
+                          act.startLongPress {
+                            if (act.press.pointerId == id && act.press.memKey != 0 && act.regMode == 0) {
+                              act.regMode = act.press.memKey
+                              act.haptic()
+                            }
+                          }
+                          continue
+                        }
+
                         act.press.pointerId = id
                         act.press.index = idx
                         act.press.cmd = b.cmd
@@ -666,6 +690,26 @@ fun CalcScreen(act: MainActivity) {
                         Native.pressKey(b.cmd)
                         if (b.cmd == Native.C_BACK) act.startRepeat(b.cmd)
                         act.bump()
+                      } else if (id == act.press.pointerId && act.press.memKey != 0) {
+                        c.consume()
+                        if (!c.pressed) endMemPress(act, layout) else {
+                          act.press.onKey = layout.buttons.getOrNull(act.press.index)?.rc?.contains(c.position) == true
+                          if (!act.press.onKey && act.regMode == 0) {
+                            act.cancelLongPress()
+                            act.regMode = act.press.memKey
+                            act.haptic()
+                          }
+
+                          if (act.regMode != 0) {
+                            // The register under the finger (RCL: only one in use) is drawn pressed
+                            val t = layout.buttons.indexOfFirst { it.rc.contains(c.position) }
+                            val target = if (t >= 0 && registerUsable(layout.buttons[t].cmd, act.regMode, dispNow)) t else -1
+                            if (target != act.press.memTarget) {
+                              act.press.memTarget = target
+                              if (target >= 0) { act.haptic(); act.showPressed(target) } else act.clearPressed()
+                            }
+                          }
+                        }
                       } else if (id == act.press.pointerId) {
                         c.consume()
                         if (!c.pressed) {
@@ -711,8 +755,21 @@ fun CalcScreen(act: MainActivity) {
               drawBackground(theme, layout, col)
               drawDisplay(measurer, theme, disp, layout, col, scrollPx)
               drawHandle(theme, layout, dragging, col)
-              for ((i, b) in layout.buttons.withIndex())
-                drawKey(measurer, theme, b, i == act.pressedIdx || (act.flashCmd != 0 && b.cmd == act.flashCmd), disp.degrees, layout.unit, col)
+              for ((i, b) in layout.buttons.withIndex()) {
+                val pressed = i == act.pressedIdx || (act.flashCmd != 0 && b.cmd == act.flashCmd)
+                val reg = if (act.regMode != 0) registerOf(b.cmd) else null
+                if (reg != null) {
+                  // STO / RCL held: the key as a register (digit colors; STO: one in use in the RAD color,
+                  // RCL: one not in use disabled)
+                  val used = registerUsed(reg, disp)
+                  val rb = Btn(b.rc, b.full, reg, b.cmd, Native.S_NUM, false, false, act.regMode == 1 || used, b.split, upper = b.upper)
+                  drawKey(measurer, theme, rb, pressed, disp.degrees, layout.unit, col,
+                          fgOverride = if (act.regMode == 1 && used) ThemeData.RAD_TEXT else -1)
+                } else {
+                  val bandText = if (!b.enabled) "" else if (b.cmd == Native.C_DOT) "STO" else if (b.cmd == Native.C_PI) "RCL" else ""
+                  drawKey(measurer, theme, b, pressed, disp.degrees, layout.unit, col, bandText = bandText)
+                }
+              }
             }
 
             if (layout.narrow) {
@@ -731,11 +788,18 @@ fun CalcScreen(act: MainActivity) {
               Modifier
                   .offset { IntOffset(d.left.roundToInt(), d.top.roundToInt()) }
                   .size(with(density) { d.width.toDp() }, with(density) { d.height.toDp() })
-                  .pointerInput(Unit) { detectTapGestures(onLongPress = { p ->
-                    act.haptic()
-                    menuPos = Offset(p.x + layoutNow.display.left, p.y + layoutNow.display.top)
-                    menu = true
-                  }) }
+                  .pointerInput(Unit) { detectTapGestures(
+                    // A tap on a memory line pushes its value
+                    onTap = { p ->
+                      val i = memoryAt(layoutNow, dispNow, scrollPx, p.y + layoutNow.display.top)
+                      if (i >= 0) { act.haptic(); Native.recallMemory(i); act.bump() }
+                    },
+                    onLongPress = { p ->
+                      act.haptic()
+                      menuPos = Offset(p.x + layoutNow.display.left, p.y + layoutNow.display.top)
+                      menuMem = memoryAt(layoutNow, dispNow, scrollPx, menuPos.y)
+                      menu = true
+                    }) }
                   // A horizontal drag moves the entry cursor, like the arrow keys (one step per
                   // about a character; Left with nothing typed starts editing X)
                   // A vertical drag scrolls the stack smoothly (with a fling)
@@ -764,6 +828,15 @@ fun CalcScreen(act: MainActivity) {
                          offset = with(density) { DpOffset((menuPos.x - d.left).toDp(), (menuPos.y - d.bottom).toDp()) }) {
               val n = disp.stackSize
               val close = { menu = false; act.bump() }
+              val mem = disp.memory.getOrNull(menuMem)
+              if (mem != null) {
+                MenuItem("Recall ${mem.name}") { Native.recallMemory(menuMem); close() }
+                MenuItem("Delete ${mem.name}") { Native.deleteMemory(menuMem); close() }
+              }
+              if (disp.memory.isNotEmpty()) {
+                MenuItem("Clear memory") { Native.clearMemory(); close() }
+                HorizontalDivider()
+              }
               MenuItem("Copy stack", n >= 1) { Native.copyStack(); close() }
               MenuItem("Copy Z", n >= 3) { Native.copyLevel(2); close() }
               MenuItem("Copy Y", n >= 2) { Native.copyLevel(1); close() }
@@ -862,9 +935,48 @@ private fun endSlide(act: MainActivity, layout: Layout) {
   endPress(act)
 }
 
+// Memory registers on the keys around . (STO) and π (RCL)
+private fun registerOf(cmd: Int): String? = when (cmd) {
+  Native.C_DIGIT + 7 -> "α"; Native.C_DIGIT + 8 -> "β"; Native.C_DIGIT + 9 -> "γ"; Native.C_DIV -> "θ"
+  Native.C_DIGIT + 4 -> "λ"; Native.C_DIGIT + 5 -> "μ"; Native.C_DIGIT + 6 -> "σ"; Native.C_MUL -> "Δ"
+  Native.C_DIGIT + 1 -> "h"; Native.C_DIGIT + 2 -> "l"; Native.C_DIGIT + 3 -> "u"; Native.C_SUB -> "v"
+  Native.C_DIGIT + 0 -> "i"; Native.C_ADD -> "j"
+  else -> null
+}
+
+private fun registerUsed(name: String, d: DisplayState) = d.memory.any { it.name.equals(name, ignoreCase = true) }
+
+// A register key the release can act on: any for STO, one in use for RCL
+private fun registerUsable(cmd: Int, mode: Int, d: DisplayState): Boolean {
+  val name = registerOf(cmd) ?: return false
+  return mode == 1 || registerUsed(name, d)
+}
+
+// The release of . / π: on a register, STO / RCL it; a tap without the registers shown types the dot /
+// pushes π; else nothing
+private fun endMemPress(act: MainActivity, layout: Layout) {
+  val p = act.press
+  if (act.regMode != 0) {
+    val name = layout.buttons.getOrNull(p.memTarget)?.let { registerOf(it.cmd) }
+    if (name != null) {
+      if (act.regMode == 1) Native.storeRegister(name) else Native.recallRegister(name)
+      act.haptic()
+    }
+  } else if (p.onKey) {
+    Native.pressKey(p.cmd)
+    Native.secondOffAfterClick()
+  }
+
+  endPress(act)
+}
+
 // A press is over: repeat stopped, the key drawn up
 private fun endPress(act: MainActivity) {
   act.stopRepeat()
+  act.cancelLongPress()
+  act.regMode = 0
+  act.press.memKey = 0
+  act.press.memTarget = -1
   Native.pressEnded()
   act.press.pointerId = -1
   act.press.index = -1
@@ -1026,6 +1138,31 @@ private fun stackLineHeight(l: Layout, depth: Int): Float {
   return if (depth > 0) (l.display.bottom - u * 0.22f * 0.4f - top) / depth else 0f
 }
 
+// Where the memory lines are (as DesktopView): with no empty rows between them and the stack, they
+// shrink to leave a gap for the line between. Line i (oldest first) ends at y1(i), mlh tall.
+private class MemGeom(d: DisplayState, top: Float, lh: Float, scroll: Float) {
+  val freeRows = d.memFirst - d.stackRows
+  val gapH = if (d.memoryOnly || freeRows > 0 || d.memory.isEmpty()) 0f else lh * 0.35f
+  // (the gap is taken from the memory rows on the display; ones above it, scrolled to, keep the pitch)
+  val mlh = lh - if (d.memory.isEmpty()) 0f else gapH / (d.depth - d.memFirst).coerceIn(1, d.memory.size)
+  val k = mlh / lh
+  val bottom = top + (d.depth - d.memFirst) * lh + scroll     // the memory's lower edge (without the gap)
+  val count = d.memory.size
+  fun y1(i: Int) = bottom - gapH - (count - 1 - i) * mlh
+}
+
+// The memory line (index into d.memory) at window y, or -1 (rows as drawDisplay puts them)
+private fun memoryAt(l: Layout, d: DisplayState, scrollPx: Float, y: Float): Int {
+  val n = d.depth
+  if (d.memory.isEmpty() || n <= 0) return -1
+  val lh = stackLineHeight(l, n)
+  val top = l.display.top + DISPLAY_STATUS_ROWS * l.unit
+  if (lh <= 0f || y < top || y >= l.display.bottom) return -1
+  val g = MemGeom(d, top, lh, scrollPx.coerceIn(0f, max(0, d.rows - n) * lh))
+  for (i in d.memory.indices) if (y >= g.y1(i) - g.mlh && y < g.y1(i)) return i
+  return -1
+}
+
 // Status line, stack lines (scrolled by scrollPx), entry cursor
 private fun DrawScope.drawDisplay(m: TextMeasurer, t: ThemeData, d: DisplayState, l: Layout, col: (Int) -> Color, scrollPx: Float) {
   val r = l.display
@@ -1056,7 +1193,8 @@ private fun DrawScope.drawDisplay(m: TextMeasurer, t: ThemeData, d: DisplayState
   if (n <= 0 || d.lines.isEmpty()) return
   val top = r.top + sh
   val lh = stackLineHeight(l, n)
-  val scroll = scrollPx.coerceIn(0f, max(0, d.levels - n) * lh)
+  val scroll = scrollPx.coerceIn(0f, max(0, d.rows - n) * lh)
+  val memFirst = d.memFirst
   val vs = lh * 0.8f * t.displayFontPct / 100f / (lineScale(t) * 1.12f)
   val alpha = if (d.cueValues) CUE_ALPHA else 1f
 
@@ -1087,6 +1225,8 @@ private fun DrawScope.drawDisplay(m: TextMeasurer, t: ThemeData, d: DisplayState
   for ((level, line) in d.lines.withIndex()) {
     val y0 = top + (n - 1 - level) * lh + scroll
     if (y0 >= r.bottom || y0 + lh <= top) continue
+    if (d.memoryOnly) break                                               // ('m' held: no stack lines)
+    if (level >= memFirst && level < memFirst + d.memory.size) continue   // (a memory line there)
     val lab = names[level]
     drawText(lab, topLeft = Offset(x0 + (nameW - lab.size.width) * 0.5f, y0 + (lh - lab.size.height) * 0.5f))
     if (line.label.endsWith(":"))
@@ -1110,11 +1250,64 @@ private fun DrawScope.drawDisplay(m: TextMeasurer, t: ThemeData, d: DisplayState
       drawRect(cursorCol.copy(alpha = alpha), Offset(cx, y0 + lh * 0.15f), Size(cw, lh * 0.75f))
     }
   }
+
+  // Memory: "name: value" lines (the newest lowest) in the label color, a line between them and the stack
+  if (d.memory.isNotEmpty()) clipRect(r.left, top, r.right, r.bottom) {   // (lines above the display: cut under the status line)
+    val g = MemGeom(d, top, lh, scroll)
+    val mvs = vs * g.k
+    var memTextBottom = g.bottom - g.gapH
+    for ((i, mem) in d.memory.withIndex()) {
+      val y1 = g.y1(i)
+      val y0 = y1 - g.mlh
+      if (y0 >= r.bottom || y1 <= top) continue
+      // The name as the stack labels: centered in their name column and the colon in its column when
+      // it fits there, else starting where their letters do; centered in the row as they are
+      val nn = measureFit(m, AnnotatedString(mem.name), labelSize * g.k, Float.MAX_VALUE, label, this)
+      val nc = measureFit(m, AnnotatedString(":"), labelSize * g.k, Float.MAX_VALUE, label, this)
+      val inColumn = nn.size.width <= nameW
+      var nameEnd: Float
+      if (inColumn) {
+        drawText(nn, topLeft = Offset(x0 + (nameW - nn.size.width) * 0.5f, y0 + (g.mlh - nn.size.height) * 0.5f))
+        drawText(nc, topLeft = Offset(x0 + nameW, y0 + (g.mlh - nc.size.height) * 0.5f))
+        nameEnd = x0 + nameW + nc.size.width
+      } else {
+        val nx = x0 + max(0f, (nameW - measureFit(m, AnnotatedString("X"), labelSize, Float.MAX_VALUE, label, this).size.width) * 0.5f)
+        val nl = measureFit(m, AnnotatedString(mem.name + ":"), labelSize * g.k, (x1 - x0) * 0.5f, label, this)
+        drawText(nl, topLeft = Offset(nx, y0 + (g.mlh - nl.size.height) * 0.5f))
+        nameEnd = nx + nl.size.width
+      }
+
+      // The value with as many digits as fit next to the name (from where the stack values start)
+      val avail = x1 - max(nameEnd + 1f, x0 + lh * 1.1f) - lh * 0.1f
+      var k = 0
+      while (k + 1 < mem.texts.size &&
+             m.measure(AnnotatedString(mem.texts[k]), TextStyle(fontSize = mvs.toSp()), softWrap = false, maxLines = 1).size.width > avail) k++
+      val tl = measureFit(m, AnnotatedString(mem.texts.getOrElse(k) { "" }), mvs, avail, label, this)
+      val ty = y0 + (g.mlh - tl.size.height) * 0.5f
+      drawText(tl, topLeft = Offset(x1 - tl.size.width, ty), alpha = alpha)
+      if (i == d.memory.size - 1) memTextBottom = ty + tl.firstBaseline     // (digits end at the baseline)
+    }
+
+    // The line in the middle of the space between the lowest memory value and the text in the stack
+    // row under it (its value, or for an empty row its label), as wide as the stack lines, faint
+    if (!d.memoryOnly) {
+      val below = measureFit(m, AnnotatedString("0"), if (g.freeRows > 0) labelSize else vs, Float.MAX_VALUE, label, this)
+      val belowTop = g.bottom + (lh - below.size.height) * 0.5f + below.firstBaseline -
+                     (if (g.freeRows > 0) labelSize else vs) * 0.71f
+      val lw = max(1f, round(u * 0.025f))
+      val ly = round((memTextBottom + belowTop) * 0.5f)
+      if (ly > top && ly < r.bottom)
+        drawRect(label.copy(alpha = label.alpha * 0.15f), Offset(x0, ly - lw * 0.5f), Size(x1 - x0, lw))
+    }
+  }
   }
 }
 
 // One key: body (gradients and edge with effects), label, split halves (as DesktopView::DrawButton)
-private fun DrawScope.drawKey(m: TextMeasurer, t: ThemeData, b: Btn, pressedIn: Boolean, degrees: Boolean, unit: Float, col: (Int) -> Color) {
+// fgOverride: a theme color index for the label (-1: the style's); bandText: small text in the middle
+// of the digit accent band (STO / RCL)
+private fun DrawScope.drawKey(m: TextMeasurer, t: ThemeData, b: Btn, pressedIn: Boolean, degrees: Boolean, unit: Float, col: (Int) -> Color,
+                              fgOverride: Int = -1, bandText: String = "") {
   val bw = b.rc.width
   val bh = b.rc.height
   if (b.style == Native.S_LOGO) {
@@ -1164,6 +1357,7 @@ private fun DrawScope.drawKey(m: TextMeasurer, t: ThemeData, b: Btn, pressedIn: 
   if (b.shifted) { bg = ThemeData.SECOND_BUTTON; fg = ThemeData.SECOND_TEXT }
   if (b.active) { bg = ThemeData.TOGGLE; fg = ThemeData.TOGGLE_TEXT }
   if (b.cmd == Native.C_ANGLE && !degrees) fg = ThemeData.RAD_TEXT
+  if (fgOverride >= 0) fg = fgOverride
   val pressed = pressedIn && b.enabled
   var c = col(bg)
 
@@ -1187,6 +1381,12 @@ private fun DrawScope.drawKey(m: TextMeasurer, t: ThemeData, b: Btn, pressedIn: 
   val drop = max(1f, kh * 0.045f) * e
   if (pressed) r = r.translate(0f, drop * 0.6f)
 
+  // STO / RCL in the band's color, the band leaving a gap for it
+  val bandTl = if (bandText.isEmpty()) null else
+    measureFit(m, AnnotatedString(bandText), kh * 0.12f * t.buttonFontPct / 100f, r.width * 0.5f,
+               if (band) bandCol else col(fg).copy(alpha = 0.5f), this)
+  val hole = if (bandTl == null) 0f else bandTl.size.width * 0.5f + kh * 0.04f
+
   val body = {
     if (e > 0 && !pressed)
       drawRoundRect(Color(0f, 0f, 0f, 0.5f * e), r.topLeft + Offset(0f, drop), r.size, CornerRadius(rad))
@@ -1200,8 +1400,12 @@ private fun DrawScope.drawKey(m: TextMeasurer, t: ThemeData, b: Btn, pressedIn: 
         val x0 = r.left + inset; val x1 = r.right - inset
         val f = min(0.15f, kh * 0.075f / (x1 - x0))
         val clear = bandCol.copy(alpha = bandCol.alpha * (1f - min(1f, t.effects / 50f)))   // (fades fully at effects 50 % and more)
-        drawRect(Brush.horizontalGradient(0f to clear, f to bandCol, (1f - f) to bandCol, 1f to clear, startX = x0, endX = x1),
-            Offset(x0, r.bottom - gap - bandH), Size(x1 - x0, bandH))
+        val bandBrush = Brush.horizontalGradient(0f to clear, f to bandCol, (1f - f) to bandCol, 1f to clear, startX = x0, endX = x1)
+        val cx = r.left + r.width * 0.5f
+        if (hole > 0f) {
+          clipRect(x0, r.top, cx - hole, r.bottom) { drawRect(bandBrush, Offset(x0, r.bottom - gap - bandH), Size(x1 - x0, bandH)) }
+          clipRect(cx + hole, r.top, x1, r.bottom) { drawRect(bandBrush, Offset(x0, r.bottom - gap - bandH), Size(x1 - x0, bandH)) }
+        } else drawRect(bandBrush, Offset(x0, r.bottom - gap - bandH), Size(x1 - x0, bandH))
       }
     }
 
@@ -1267,6 +1471,13 @@ private fun DrawScope.drawKey(m: TextMeasurer, t: ThemeData, b: Btn, pressedIn: 
     // Both halves' labels the same size: the one that needs it smaller decides
     val ow = measureFit(m, AnnotatedString(b.otherLabel), s, Float.MAX_VALUE, col(fg), this).size.width
     if (ow > bw - 2 * pad) s *= (bw - 2 * pad) / ow
+  }
+
+  if (bandTl != null) {
+    // (centered on the band's line, a gap above the bottom edge as the band)
+    val gap = max(1.5f, kh * 0.05f); val bandH = max(1f, kh * 0.035f)
+    val cy = r.bottom - gap - bandH * 0.5f
+    drawText(bandTl, topLeft = Offset(r.left + (r.width - bandTl.size.width) * 0.5f, cy - bandTl.size.height * 0.5f))
   }
 
   val tl = measureFit(m, AnnotatedString(b.label), s, bw - 2 * pad, col(fg), this)

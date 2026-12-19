@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cfloat>
+#include <clocale>
 #include "../Calc.h"
 #include "../Settings.h"
 #include "../model/UiModel.h"
@@ -40,6 +41,7 @@ template <class T> static void SafeRelease(T*& p) { if (p) { p->Release(); p = n
 enum MenuId
 {
   IDM_COPY = 40001, IDM_COPY_Y, IDM_COPY_Z, IDM_COPY_STACK, IDM_PASTE, IDM_FLIP, IDM_UNDO, IDM_REDO, IDM_TOPMOST, IDM_SETTINGS, IDM_HELP,
+  IDM_MEM_RECALL, IDM_MEM_DELETE, IDM_MEM_CLEAR,
 };
 
 enum TimerId { TIMER_FLASH = 1, TIMER_SAVE = 2, TIMER_BLINK = 3, TIMER_HOLD = 4, TIMER_FRAME = 5 };
@@ -95,6 +97,7 @@ private:
   bool BindTarget();
   void ReleaseTarget();
   void RecreateTarget();
+  void RefreshFrame();
   bool CreateTarget();
   bool MatchWindowSize();
   void Render();
@@ -107,6 +110,8 @@ private:
 
   // Settings
   void UpdateTitleBarTheme();
+  void UpdateCaptionColor();
+  bool _active = false;   // WM_ACTIVATE
   void ApplySettings();
   void SaveNow();
   COLORREF ThemeCol(int i) const { return ActiveTheme(_model.set).c[i]; }
@@ -165,6 +170,7 @@ private:
   // enough vertically, a drag that scrolls the stack
   bool _dispPress = false, _dispScrolling = false;
   int _dispDigit = -1, _dispPressY = 0;
+  int _dispMem = -1;          // the memory line pressed (recalled on release, unless dragged)
   float _dispPressScroll = 0;
 
   // Dragging the handle above the display (changes the number of stack lines)
@@ -301,6 +307,20 @@ void MainWindow::RecreateTarget()
 {
   ReleaseTarget();
   Redraw();
+}
+
+// After sleep or a display change: as a resize (which fixed the offset frame), one pixel taller and
+// back, and a new swap chain
+void MainWindow::RefreshFrame()
+{
+  if (IsIconic(_wnd) || IsZoomed(_wnd)) { RecreateTarget(); return; }
+
+  RECT r;
+  GetWindowRect(_wnd, &r);
+  const UINT f = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
+  SetWindowPos(_wnd, nullptr, 0, 0, r.right - r.left, r.bottom - r.top + 1, f);
+  SetWindowPos(_wnd, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, f);
+  RecreateTarget();
 }
 
 // The D3D (WARP) device, D2D context and flip swap chain, if not made yet
@@ -508,6 +528,25 @@ void MainWindow::UpdateTitleBarTheme()
   // DWMWA_USE_IMMERSIVE_DARK_MODE is 20 on current Windows 10/11, 19 on older builds
   if (FAILED(DwmSetWindowAttribute(_wnd, 20, &dark, sizeof(dark))))
     DwmSetWindowAttribute(_wnd, 19, &dark, sizeof(dark));
+  UpdateCaptionColor();
+}
+
+// Windows 11: the title bar in the theme's top background color (Theme::titleBarColor), its text
+// grayer while the window is inactive. Windows 10 refuses these attributes; then nothing changes.
+void MainWindow::UpdateCaptionColor()
+{
+  const DWORD kBorderColor = 34, kCaptionColor = 35, kTextColor = 36;   // DWMWA_*, Windows 11 SDK
+  const COLORREF kDefault = 0xFFFFFFFF;                                  // DWMWA_COLOR_DEFAULT
+  const COLORREF bg = ThemeCol(TC_TopBackground);
+  const bool on = ActiveTheme(_model.set).titleBarColor;
+  const bool dark = (GetRValue(bg) * 299 + GetGValue(bg) * 587 + GetBValue(bg) * 114) / 1000 < 128;
+  const int t = dark ? 255 : 0, mix = _active ? 0 : 128;     // inactive: halfway to the background
+  auto ch = [&](int b) { return t + (b - t) * mix / 256; };
+  const COLORREF caption = on ? bg : kDefault;
+  const COLORREF text = on ? RGB(ch(GetRValue(bg)), ch(GetGValue(bg)), ch(GetBValue(bg))) : kDefault;
+  DwmSetWindowAttribute(_wnd, kCaptionColor, &caption, sizeof(caption));
+  DwmSetWindowAttribute(_wnd, kTextColor, &text, sizeof(text));
+  DwmSetWindowAttribute(_wnd, kBorderColor, &caption, sizeof(caption));
 }
 
 // Tooltips on / off by the setting (and off after a click until the mouse leaves the key)
@@ -600,10 +639,27 @@ void MainWindow::OpenSettings()
   RecreateTarget();
 }
 
-// Right-click menu: copy / paste, flip, undo / redo, always on top, settings, help
+// Right-click menu: memory (on a memory line: recall / delete it), copy / paste, flip, undo / redo,
+// always on top, settings, help
 void MainWindow::ShowContextMenu(int x, int y)
 {
   HMENU m = CreatePopupMenu();
+  POINT cp = { x, y };
+  ScreenToClient(_wnd, &cp);
+  const int mem = _view.MemoryAt(cp.x, cp.y);
+  const auto& vars = _model.calc.Variables();
+  if (mem >= 0 && mem < (int)vars.size())
+  {
+    AppendMenuW(m, MF_STRING, IDM_MEM_RECALL, (L"Recall " + vars[(size_t)mem].name).c_str());
+    AppendMenuW(m, MF_STRING, IDM_MEM_DELETE, (L"Delete " + vars[(size_t)mem].name).c_str());
+  }
+
+  if (!vars.empty())
+  {
+    AppendMenuW(m, MF_STRING, IDM_MEM_CLEAR, L"Clear memory");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+  }
+
   const size_t n = _model.ShownStack().size();
   AppendMenuW(m, MF_STRING | (n >= 1 ? 0 : MF_GRAYED), IDM_COPY_STACK, L"Copy stack\tCtrl+Shift+C");
   AppendMenuW(m, MF_STRING | (n >= 3 ? 0 : MF_GRAYED), IDM_COPY_Z, L"Copy Z");
@@ -634,6 +690,9 @@ void MainWindow::ShowContextMenu(int x, int y)
   case IDM_TOPMOST: _model.set.topmost = !_model.set.topmost; ApplySettings(); ScheduleSave(); break;
   case IDM_SETTINGS: _model.DoCommand(C_Settings); break;
   case IDM_HELP: ShowHelp(); break;
+  case IDM_MEM_RECALL: _model.RecallMemory((size_t)mem); break;
+  case IDM_MEM_DELETE: _model.DeleteMemory((size_t)mem); break;
+  case IDM_MEM_CLEAR: _model.ClearMemory(); break;
   }
 }
 
@@ -887,6 +946,11 @@ LRESULT MainWindow::OnMessage(UINT msg, WPARAM wp, LPARAM lp)
     return 0;
   }
 
+  case WM_ACTIVATE:
+    _active = LOWORD(wp) != WA_INACTIVE;
+    UpdateCaptionColor();   // (the title text grayer while inactive)
+    break;
+
   case WM_SETTINGCHANGE:
     // "ImmersiveColorSet" = light / dark mode or the accent color changed
     if (lp && lstrcmpiW((const wchar_t*)lp, L"ImmersiveColorSet") == 0)
@@ -909,6 +973,16 @@ LRESULT MainWindow::OnMessage(UINT msg, WPARAM wp, LPARAM lp)
     SetWindowPos(hwnd, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
     return 0;
   }
+
+  // After sleep or a display change DWM could show the swap chain's frame offset from the client
+  // area (the keys drawn away from where they are hit) until the window was resized: the same done here
+  case WM_POWERBROADCAST:
+    if (wp == PBT_APMRESUMEAUTOMATIC || wp == PBT_APMRESUMESUSPEND) RefreshFrame();
+    return TRUE;
+
+  case WM_DISPLAYCHANGE:
+    RefreshFrame();
+    break;
 
   case WM_MOUSEMOVE:
   {
@@ -1004,7 +1078,7 @@ LRESULT MainWindow::OnMessage(UINT msg, WPARAM wp, LPARAM lp)
       ScreenToClient(hwnd, &p);
       LPCWSTR cur = IDC_ARROW;
       if (_view.GetInput().dragging || _dispScrolling || _view.InHandle(p.x, p.y)) cur = IDC_SIZENS;
-      else if (_view.EntryDigitAt(p.x, p.y) >= 0 || _view.LogoAt(p.x, p.y)) cur = IDC_HAND;
+      else if (_view.EntryDigitAt(p.x, p.y) >= 0 || _view.LogoAt(p.x, p.y) || _view.MemoryAt(p.x, p.y) >= 0) cur = IDC_HAND;
       SetCursor(LoadCursorW(nullptr, cur));
       return TRUE;
     }
@@ -1028,6 +1102,7 @@ LRESULT MainWindow::OnMessage(UINT msg, WPARAM wp, LPARAM lp)
       _dispPress = true;
       _dispScrolling = false;
       _dispDigit = _view.EntryDigitAt(x, y);
+      _dispMem = _view.MemoryAt(x, y);
       _dispPressY = y;
       _dispPressScroll = _view.StackScroll();
       SetCapture(hwnd);
@@ -1073,9 +1148,10 @@ LRESULT MainWindow::OnMessage(UINT msg, WPARAM wp, LPARAM lp)
     if (_dispPress)
     {
       const bool click = !_dispScrolling && _dispDigit >= 0;
-      const int ch = _dispDigit;
+      const int ch = _dispDigit, mem = _dispScrolling ? -1 : _dispMem;
       ReleaseCapture();
       if (click) ClickDigit(ch, +1);
+      else if (mem >= 0) _model.RecallMemory((size_t)mem);
       return 0;
     }
 
@@ -1307,6 +1383,10 @@ int MainWindow::Run(HINSTANCE hInst, int nCmdShow)
 
 int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow)
 {
+  // Character classes and case from the system (memory names: towlower / iswalpha know only ASCII in
+  // the "C" locale). Only LC_CTYPE: numbers are formatted by the engine itself.
+  setlocale(LC_CTYPE, "");
+
   static MainWindow app;    // (static: big, and alive until the very end)
   return app.Run(hInst, nCmdShow);
 }

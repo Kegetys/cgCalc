@@ -31,13 +31,32 @@ Android (9 and newer)
   (the file manager or browser) once. cgCalc is not in the Play Store.
 
 
+Changes in 1.1
+--------------
+
+- Named memory: `1.575=width` stores 1.575 as `width`, `=width` pushes it to stack from memory. The stored values
+  are listed above the stack and clicking will also recall it. Storing 0 deletes a value, hold `m` to show memory.
+  The memory is saved with the stack, reset (holding C) clears memory.
+- Android memory: STO / RCL in `.` and `pi` buttons: hold button down to change digit buttons to pre-name registers.
+- Vectors typed from the keyboard: `(1, 2.5, -3)`.
+- `-` with the cursor inside the number being typed or edited changes its sign instead of subtracting.
+- Android: `Paste theme` in Settings takes a theme from a desktop cgCalc.ini ([Theme] section copied to the
+  clipboard) and keeps it as a `Custom` theme.
+- Windows 11: the window title bar takes the theme's top background color (theme setting).
+- smoothstep on the 2nd vector page.
+- Fixed UI after Windows wakeup.
+- Slight theme tweaks.
+
+
 Features
 --------
 
 - RPN with an unlimited stack, unlimited undo / redo, LASTx, and a way to take an old X back from the undo history.
+- Named memory from the keyboard: "1.5=width" stores, "=width" recalls; stored values are shown above the stack.
 - Vectors: vec2 / vec3 / vec4 from stack items (scalars or smaller vectors, like float4(v, 1)), split,
   per-component math with scalar broadcast (HLSL style), dot, cross, length, normalize, distance, lerp,
-  reflect, project, angle, saturate, min, max, floor, frac and .x/.y/.z/.w.
+  smoothstep, reflect, project, angle, saturate, min, max, floor, frac and .x/.y/.z/.w. Vectors can be typed
+  from the keyboard: "(1, 2, 3)".
 - IEEE float modes: f8 (E4M3), f16, bf16, f32 and f64. Every value is rounded to the format (round to nearest
   even, with subnormals), so + - x / and square root give the same bits as the hardware. Overflow, underflow
   and invalid operations are explained in the status line. Optional GPU-style rounding of every step.

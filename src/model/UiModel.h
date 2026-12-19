@@ -58,6 +58,13 @@ public:
     int bitsVectorN = 0;
   };
 
+  // One memory line ("name: value") of the display
+  struct MemoryLine
+  {
+    std::wstring name;
+    std::vector<std::wstring> texts;   // the value with fewer and fewer digits: the view shows the first that fits
+  };
+
   // What the display shows, without geometry
   struct DisplayState
   {
@@ -67,6 +74,12 @@ public:
     bool statusIsError = false;
     std::vector<DisplayLine> lines; // X first
     size_t cursorPos = 0;           // in the entry
+
+    // Memory, oldest first: drawn above the stack, the newest lowest (rows from MemoryFirstRow)
+    std::vector<MemoryLine> memory;
+    int stackRows = 1;              // rows the stack uses: its levels and the entry (at least X's)
+    int memoryGap = 0;              // empty rows always kept between the stack and the memory (Settings::memoryGap)
+    bool memoryOnly = false;        // 'm' held: only the memory shown (no stack lines; stackRows 0)
 
     // Change cue: the text is drawn faded for a moment when it changes
     bool cueValues = false, cueModes = false;
@@ -125,6 +138,23 @@ public:
   DisplayState GetDisplay(unsigned long long nowMs, int extraLines = 0);
   bool IsUnitVector(const Calculator::Value& v) const;    // normalizing it would not change the text shown
 
+  // Display row (0 = X) of the newest memory line: at the top of the display when the memory and the
+  // stack fit together, else right above the stack (scrolled to); at least 'gap' empty rows above
+  // the stack, but no more than the display's free rows (a big gap keeps the memory right above the
+  // display, out of view until scrolled to). Memory line i (oldest first) is on row first + (count - 1 - i).
+  static int MemoryFirstRow(int memCount, int stackRows, int depth, int gap)
+  {
+    gap = (std::min)(gap, (std::max)(0, depth - stackRows));
+    return (std::max)(stackRows + memCount <= depth ? depth - memCount : stackRows, stackRows + gap);
+  }
+
+  // --- Memory ---
+  void RecallMemory(size_t i);    // a click on a memory line: its value pushed
+  void DeleteMemory(size_t i);
+  void StoreRegister(const std::wstring& name);     // STO: X under the name
+  void RecallRegister(const std::wstring& name);    // RCL: the value stored under the name pushed
+  void ClearMemory();
+
   // --- Keyboard ---
   KeyResult OnKeyDown(int key, KeyMods mods, KeyPress kp);
   KeyResult OnKeyUp(int key, KeyPress kp);
@@ -155,6 +185,7 @@ private:
   // Keyboard key (KeyPress id) of the function being held: its auto-repeat is ignored, and the hold
   // timer runs until it's released. 0 = none.
   unsigned _heldKey = 0;
+  unsigned _memViewKey = 0;       // the key ('m') held to show only the memory, 0 if none
   bool _holdReset = false;     // the pointer is holding C: reset the modes when the hold timer fires
 
   // Change cue state: the text last shown, and until when it is faded
@@ -172,6 +203,7 @@ private:
                 bool allow = true, bool force = false);
 
   void KeyCommand(int cmd, KeyPress kp);
+  void Changed();               // state changed outside DoCommand: save and draw
   void NameKeyOp(int cmd);
 
   // R↑ / R↓ swapped when rolling is inverted (as if a cursor moved over the stack)

@@ -83,31 +83,39 @@ static int DigitValue(wchar_t c)
 }
 
 // The entry holds a scalar ("1.5e3") or, when editing a vector, its components
-// separated by ", " ("1, 2.5, -3"). Typing always edits the last component.
+// separated by ", " ("1, 2.5, -3"). A vector typed from the keyboard is in parentheses
+// ("(1, 2.5, -3)", the ')' optional). Typing always edits the last component.
 
 // Where the last vector component of the entry starts
 static size_t LastComponentStart(const std::wstring& e)
 {
   size_t c = e.rfind(L',');
-  return c == std::wstring::npos ? 0 : c + 2;
+  return c == std::wstring::npos ? (!e.empty() && e[0] == L'(' ? 1 : 0) : c + 2;
 }
 
-// The component of the entry that position pos is in: [start, end)
+// The component of the entry that position pos is in: [start, end) (without the parentheses)
 static void ComponentAt(const std::wstring& e, size_t pos, size_t& start, size_t& end)
 {
   const size_t sep = pos == 0 ? std::wstring::npos : e.rfind(L',', pos - 1);
-  start = sep == std::wstring::npos ? 0 : std::min(sep + 2, e.size());
+  start = sep == std::wstring::npos ? (!e.empty() && e[0] == L'(' ? 1 : 0) : std::min(sep + 2, e.size());
   end = std::min(e.find(L',', pos), e.size());
+  if (end == e.size() && end > start && e.back() == L')') end--;
+  if (end < start) end = start;
 }
+
+// The entry is a vector typed in parentheses
+static bool IsParenVector(const std::wstring& e) { return !e.empty() && e[0] == L'('; }
 
 // A typed digit or '.' at the cursor; false (nothing changes) if it can't go there
 bool Calculator::TypeChar(wchar_t c)
 {
   std::wstring& e = _st.entry;
   if (e.empty()) _st.cursorFromEnd = 0;
+  if (InName()) return false;
 
-  // Typing goes in at the cursor, in the component it is in
+  // Typing goes in at the cursor, in the component it is in (not outside the parentheses)
   const size_t pos = CursorPos();
+  if (IsParenVector(e) && (pos == 0 || (e.back() == L')' && pos == e.size()))) return false;
   size_t cs, ce;
   ComponentAt(e, pos, cs, ce);
   const std::wstring comp = e.substr(cs, ce - cs);
@@ -158,7 +166,7 @@ bool Calculator::TypeChar(wchar_t c)
 // Entry character i is a digit that a click can roll
 bool Calculator::CanRollEntryDigit(size_t i) const
 {
-  if (i >= _st.entry.size()) return false;
+  if (i >= _st.entry.size() || i >= _st.entry.find(L'=')) return false;   // (not in a name)
 
   int d = DigitValue(_st.entry[i]);
   return d >= 0 && d < Radix();   // the 'e' of an exponent is not a decimal digit
@@ -178,12 +186,13 @@ bool Calculator::RollEntryDigit(size_t i, int dir)
 // EE: start the exponent ("1e" when nothing is typed)
 void Calculator::Eex()
 {
-  if (_base != 10) return;
+  if (_base != 10 || InName()) return;
 
   std::wstring& e = _st.entry;
   if (e.empty()) { Checkpoint(); _message.clear(); _st.cursorFromEnd = 0; e = L"1e"; return; }
 
   // The exponent goes on the last component; the cursor moves to the end to type it
+  if (e.back() == L')') return;
   std::wstring comp = e.substr(LastComponentStart(e));
   if (comp.find(L'e') != std::wstring::npos) return;
 
@@ -197,10 +206,12 @@ void Calculator::ChangeSign()
 {
   std::wstring& e = _st.entry;
   if (e.empty()) { Execute(Op::Neg); return; }
+  if (InName()) return;
 
   // The sign of the component the cursor is in; in its exponent (or at the end of a number
   // that has one), the exponent's sign. The cursor stays at the same character.
-  const size_t pos = CursorPos();
+  size_t pos = CursorPos();
+  if (IsParenVector(e) && pos == 0) pos = 1;
   size_t cs, ce;
   ComponentAt(e, pos, cs, ce);
   const size_t ePos = e.find(L'e', cs);
@@ -228,6 +239,41 @@ void Calculator::EntryErased()
 
 static bool IsSeparator(wchar_t c) { return c == L',' || c == L' '; }
 
+// '(' with nothing typed starts a vector; in it ',' goes to the next component (at most 4),
+// ')' closes it and '-' starts a component negative, all at the end of the entry.
+// False: not a vector character there.
+bool Calculator::TypeVectorChar(wchar_t c)
+{
+  std::wstring& e = _st.entry;
+  if (InName()) return false;
+  if (c == L'(')
+  {
+    // In front of a vector being edited ("1, 2" with the cursor at its start): it becomes one typed in parentheses
+    if (!e.empty())
+    {
+      if (IsParenVector(e) || CursorPos() != 0) return false;
+      e.insert(0, 1, L'(');
+      _message.clear();
+      return true;
+    }
+
+    Checkpoint();
+    _message.clear();
+    _st.cursorFromEnd = 0;
+    e = L"(";
+    return true;
+  }
+
+  if (!IsParenVector(e) || _st.cursorFromEnd != 0 || e.back() == L')') return false;
+  const std::wstring comp = e.substr(LastComponentStart(e));
+  if (c == L'-' && comp.empty()) { e += L'-'; return true; }    // a component's sign
+  if (comp.empty() || comp == L"-") return false;     // (nothing typed in the component yet)
+  if (c == L')') { e += L')'; return true; }
+  if (c != L',' || std::count(e.begin(), e.end(), L',') >= 3) return false;
+  e += L", ";
+  return true;
+}
+
 // Delete left of the cursor, or drop X when nothing is typed
 void Calculator::Backspace()
 {
@@ -241,6 +287,7 @@ void Calculator::Backspace()
 
   size_t pos = CursorPos();
   if (pos == 0) return;
+  if (pos == 1 && IsParenVector(e) && e.size() > 1) return;   // (the '(' goes last, with the rest of the vector)
 
   if (_st.cursorFromEnd > 0)
   {
@@ -270,6 +317,7 @@ void Calculator::Backspace()
 void Calculator::CancelEntry()
 {
   if (_st.entry.empty()) return;
+  if (InName()) { CancelName(); return; }
 
   _st.entry.clear();
   _message.clear();
@@ -300,6 +348,7 @@ bool Calculator::DeleteRight()
 // Cursor one character left / right, never between ',' and ' '
 void Calculator::MoveCursor(int dir)
 {
+  if (InName()) return;     // (a name is typed at the end only)
   const std::wstring& e = _st.entry;
   size_t pos = CursorPos();
   do
@@ -307,6 +356,7 @@ void Calculator::MoveCursor(int dir)
     if (dir < 0) { if (pos == 0) break; pos--; }
     else { if (pos >= e.size()) break; pos++; }
   } while (pos > 0 && pos < e.size() && e[pos - 1] == L',');  // not between ',' and ' '
+  if (IsParenVector(e) && pos == 0) pos = 1;                   // (nor in front of '(')
   _st.cursorFromEnd = e.size() - pos;
 }
 
@@ -314,6 +364,7 @@ void Calculator::MoveCursor(int dir)
 void Calculator::Enter()
 {
   if (_st.entry.empty()) { Execute(Op::Dup); return; }
+  if (InName()) { StoreOrRecall(); return; }
   if (!Begin()) return;
 
   _redo.clear();
@@ -331,7 +382,7 @@ std::wstring Calculator::RoundedEntryNote() const
 // The entry line as a value
 bool Calculator::ParseEntry(Value& out) const
 {
-  return ParseNumber(_st.entry, out);
+  return ParseNumber(_st.entry.substr(0, _st.entry.find(L'=')), out);   // (a name typed after it doesn't count)
 }
 
 // X back into the entry line for editing, as text that parses back to exactly X
@@ -377,14 +428,24 @@ bool Calculator::EditX(const std::wstring& shown)
   Checkpoint();
   _st.stack.pop_back();
   _st.entry = t;
+  _st.editedX = true;
   _st.cursorFromEnd = 0;
   _message.clear();
   return true;
 }
 
 // A number (or "a, b, c" vector) in the current base; int views read 64-bit two's complement or raw float bits
-bool Calculator::ParseNumber(const std::wstring& text, Value& out) const
+bool Calculator::ParseNumber(const std::wstring& textIn, Value& out) const
 {
+  // A vector typed in parentheses: "(1, 2, 3)", the ')' and a last empty component optional
+  std::wstring text = textIn;
+  if (!text.empty() && text[0] == L'(')
+  {
+    text.erase(0, 1);
+    if (!text.empty() && text.back() == L')') text.pop_back();
+    while (!text.empty() && (text.back() == L' ' || text.back() == L',')) text.pop_back();
+  }
+
   // Vector: components separated by commas
   if (text.find(L',') != std::wstring::npos)
   {
@@ -454,7 +515,8 @@ bool Calculator::CommitEntry()
 {
   _entryNote.clear();
   _entryRounded = false;
-  if (_st.entry.empty()) return true;
+  if (InName()) _st.entry.erase(_st.entry.find(L'='));
+  if (_st.entry.empty()) { _st.cursorFromEnd = 0; return true; }
 
   Value v;
   _intNote = nullptr;
@@ -476,6 +538,181 @@ bool Calculator::CommitEntry()
 }
 
 // ---------------------------------------------------------------------------
+// Memory
+// ---------------------------------------------------------------------------
+
+// Letters (any alphabet), digits and '_'. (iswalpha and towlower below follow LC_CTYPE: the platforms
+// set it from the system, in the "C" locale they know only ASCII.)
+bool Calculator::IsNameChar(wchar_t c)
+{
+  return c == L'_' || (c >= L'0' && c <= L'9') || iswalpha((wint_t)c);
+}
+
+static bool SameName(const std::wstring& a, const std::wstring& b)
+{
+  if (a.size() != b.size()) return false;
+  for (size_t i = 0; i < a.size(); i++)
+    if (towlower(a[i]) != towlower(b[i])) return false;
+  return true;
+}
+
+const std::vector<Calculator::Variable>& Calculator::Variables() const
+{
+  static const std::vector<Variable> none;
+  return MemoryHidden() ? none : _vars;
+}
+
+void Calculator::MemoryChanging()
+{
+  if (MemoryHidden()) _vars.clear();
+  _pendingClear = 0;      // (from here on, undo and redo don't hide or bring back anything)
+}
+
+// Clearing only hides the memory in this state and the ones after it: undoing to a state before
+// shows it again, redo hides it again. Storing something then clears it for good.
+void Calculator::ClearVariables(bool undoStep)
+{
+  if (Variables().empty()) return;
+  if (undoStep) { CancelName(); Checkpoint(); }
+  _st.memClear = _pendingClear = ++_clearCount;
+}
+
+int Calculator::FindVariable(const std::wstring& name) const
+{
+  if (MemoryHidden()) return -1;
+  for (size_t i = 0; i < _vars.size(); i++)
+    if (SameName(_vars[i].name, name)) return (int)i;
+  return -1;
+}
+
+// '=' starts a name at the end of the entry (or with nothing typed); then the name's characters
+bool Calculator::TypeNameChar(wchar_t c)
+{
+  std::wstring& e = _st.entry;
+  if (!InName())
+  {
+    if (c != L'=' || (!e.empty() && _st.cursorFromEnd != 0)) return false;   // '=' in the middle: nothing
+
+    if (e.empty()) { Checkpoint(); _st.cursorFromEnd = 0; }
+    e += L'=';
+    _message.clear();
+    return true;
+  }
+
+  const size_t len = e.size() - e.find(L'=') - 1;
+  if (!IsNameChar(c) || len >= kMaxNameLen || (len == 0 && c >= L'0' && c <= L'9')) return false;   // (not a digit first)
+
+  e += c;
+  _st.cursorFromEnd = 0;
+  return true;
+}
+
+// Esc in a name: the name goes, the number stays
+void Calculator::CancelName()
+{
+  if (!InName()) return;
+
+  _st.entry.erase(_st.entry.find(L'='));
+  _st.cursorFromEnd = 0;
+  _message.clear();
+  if (_st.entry.empty()) EntryErased();
+}
+
+// Enter after "number=name": the number is stored under the name (X being edited goes back on the
+// stack too). After "=name" alone: the stored value is pushed.
+void Calculator::StoreOrRecall()
+{
+  std::wstring& e = _st.entry;
+  const size_t eq = e.find(L'=');
+  const std::wstring name = e.substr(eq + 1), num = e.substr(0, eq);
+  if (name.empty()) { SetError(L"type a name after ="); return; }
+
+  if (num.empty())
+  {
+    const int i = FindVariable(name);
+    if (i < 0) { SetError(L"no variable " + name); return; }
+
+    e.clear();
+    EntryErased();      // (the step that typing the name started)
+    RecallVariable((size_t)i);
+    return;
+  }
+
+  Value v;
+  if (!ParseNumber(num, v)) { SetError(L"invalid number"); return; }
+
+  for (int k = 0; k < v.n; k++) v.v[k] = Quantize(v.v[k]);
+  MemoryChanging();
+  const int old = FindVariable(name);
+  const std::wstring oldName = old >= 0 ? _vars[(size_t)old].name : name;
+  if (old >= 0) _vars.erase(_vars.begin() + old);
+
+  // Storing a plain zero deletes the name instead (a zero in memory is no use)
+  const bool zero = IsStoreZero(v);
+  if (!zero) _vars.push_back({ name, v });      // (the newest last; the name as typed this time)
+
+  const bool backToStack = _st.editedX;
+  e.clear();
+  _st.cursorFromEnd = 0;
+  _st.editedX = false;
+  if (backToStack) _st.stack.push_back(v);    // (the undo step that editing started brings back the X before it)
+  else EntryErased();                         // the stack didn't change: no undo step
+  _message = !zero ? L"stored " + name : old >= 0 ? L"deleted " + oldName : L"0 is not stored";
+  _messageIsError = false;
+}
+
+// STO (Android's memory registers): X stored under the name. A number being typed is pushed first
+// (one undo step), as Enter would; the memory itself is not part of undo.
+bool Calculator::StoreX(const std::wstring& name)
+{
+  CancelName();
+  if (HasEntry())
+  {
+    if (!Begin()) return false;
+    _redo.clear();
+  }
+
+  if (_st.stack.empty()) { SetError(L"nothing to store"); return false; }
+
+  const Value v = _st.stack.back();
+  MemoryChanging();
+  const int old = FindVariable(name);
+  const std::wstring oldName = old >= 0 ? _vars[(size_t)old].name : name;
+  if (old >= 0) _vars.erase(_vars.begin() + old);
+  const bool zero = IsStoreZero(v);
+  if (!zero) _vars.push_back({ name, v });
+  _message = !zero ? L"stored " + name : old >= 0 ? L"deleted " + oldName : L"0 is not stored";
+  _messageIsError = false;
+  return true;
+}
+
+// A scalar zero: storing it deletes the name
+bool Calculator::IsStoreZero(const Value& v) { return v.IsScalar() && v.v[0] == 0; }
+
+// A stored value pushed (rounded to the float format)
+bool Calculator::RecallVariable(size_t i)
+{
+  if (i >= Variables().size()) return false;
+
+  CancelName();
+  if (!Begin()) return false;
+
+  _redo.clear();
+  Value v = _vars[i].v;
+  for (int k = 0; k < v.n; k++) v.v[k] = Quantize(v.v[k]);
+  _st.stack.push_back(v);
+  _message.clear();
+  return true;
+}
+
+void Calculator::DeleteVariable(size_t i)
+{
+  if (i >= Variables().size()) return;
+  MemoryChanging();
+  _vars.erase(_vars.begin() + i);
+}
+
+// ---------------------------------------------------------------------------
 // Undo
 // ---------------------------------------------------------------------------
 
@@ -485,6 +722,7 @@ void Calculator::Checkpoint()
   _undo.push_back({ _st, _floatMode, _base });
   _redo.clear();
   _st.cleared = false;
+  _st.editedX = false;
 }
 
 // An undo step for an operation; the entry is pushed first
@@ -492,6 +730,7 @@ bool Calculator::Begin()
 {
   _undo.push_back({ _st, _floatMode, _base });
   _st.cleared = false;
+  _st.editedX = false;
   if (CommitEntry()) return true;
 
   Rollback();
@@ -1499,6 +1738,29 @@ bool Calculator::Apply(Op op, std::wstring& err)
         const double x = av + tv * (bv - av);
         r.v[i] = (tv > 1) == (bv > av) ? std::max(bv, x) : std::min(bv, x);
       }
+    }
+
+    return finish(r);
+  }
+
+  case Op::Smoothstep:
+  {
+    // Z = edge0, Y = edge1, X = x  ->  t = saturate((x - edge0) / (edge1 - edge0)), t * t * (3 - 2 * t)
+    // (as HLSL smoothstep, component-wise; scalars broadcast)
+    if (!need(3)) return false;
+
+    Value x = pop(), e1 = pop(), e0 = pop();
+    int n = std::max(e0.n, std::max(e1.n, x.n));
+    for (const Value* p : { &e0, &e1, &x })
+      if (!p->IsScalar() && p->n != n) { err = L"dimension mismatch"; return false; }
+    Value r; r.n = n;
+    for (int i = 0; i < n; i++)
+    {
+      const double a = e0.v[e0.IsScalar() ? 0 : i], b = e1.v[e1.IsScalar() ? 0 : i], xv = x.v[x.IsScalar() ? 0 : i];
+      const double d = R(b - a);
+      if (d == 0) { err = L"edges are equal"; return false; }
+      const double t = std::clamp(R(R(xv - a) / d), 0.0, 1.0);
+      r.v[i] = R(R(t * t) * R(3 - R(2 * t)));
     }
 
     return finish(r);
